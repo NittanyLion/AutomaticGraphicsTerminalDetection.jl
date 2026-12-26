@@ -161,3 +161,7 @@ queries the way a kitty, a sixel, a plain and a silent terminal would, and
 against a tmux server of its own for the pane backend.  That part needs Linux
 with the `script` command ( util-linux ) and, for the pane backend, `tmux`; it
 is skipped elsewhere.
+
+## Disclaimer
+
+The code for this package was written by Claude.
