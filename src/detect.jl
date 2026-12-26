@@ -25,6 +25,7 @@ The outcome of [`detect`](@ref).
   empty when unknown
 - `headless`: whether there is no terminal to draw in
 - `probed`: whether the terminal answered an active query
+- `forced`: whether `JULIA_GRAPHICS_TERMINAL` made the choice
 - `reason`: one line saying why this protocol was chosen
 """
 struct Detection
@@ -32,6 +33,7 @@ struct Detection
     terminal::String
     headless::Bool
     probed::Bool
+    forced::Bool
     reason::String
 end
 
@@ -160,7 +162,7 @@ function choose_protocol(terminal::AbstractString, probe::ProbeResult)
         terminal ∈ KITTY_TERMINALS && return :kitty, "$terminal implements the kitty graphics protocol"
         terminal ∈ ITERM2_TERMINALS && return :iterm2, "$terminal implements the iTerm2 inline images protocol"
         terminal ∈ SIXEL_TERMINALS && return :sixel, "$terminal implements sixel"
-        return :fallback, "the terminal could not be asked and is not one known to draw graphics"
+        return :fallback, "the terminal did not say what it can draw and is not one known to draw graphics"
     end
     terminal ∈ ITERM2_TERMINALS && return :iterm2, "$terminal implements the iTerm2 inline images protocol"
     probe.sixel && return :sixel, "the terminal reports sixel support"
@@ -222,7 +224,7 @@ end
 
 """
     detect(; env = ENV, input = stdin, output = stdout,
-             query = !Sys.iswindows(), timeout = 1.0) -> Detection
+             query = true, timeout = 1.0) -> Detection
 
 Work out which graphics protocol the terminal on `output` speaks, without
 loading anything or touching the display stack.
@@ -237,26 +239,27 @@ loading anything or touching the display stack.
 5. Otherwise the terminal is asked ( see [`probe`](@ref) ), unless `query` is
    `false` or `input` is not a terminal, and the answer is combined with the
    terminal's identity from the environment ( see [`choose_protocol`](@ref) ).
-   A terminal with no graphics protocol gives `:fallback`.
+   A terminal with no graphics protocol, which is not a graphics terminal,
+   gives `:fallback`; [`activate!`](@ref) warns about that.
 
-Asking the terminal is off by default on Windows, where it is untested.
+Asking the terminal is on by default on every system; on Windows it is untested.
 """
 function detect(; env = ENV, input::IO = stdin, output::IO = stdout,
-                  query::Bool = !Sys.iswindows(), timeout::Real = 1.0)
+                  query::Bool = true, timeout::Real = 1.0)
     terminal = terminal_identity(env)
     why = headless_reason(; env, output)
-    why ≢ nothing && return Detection(:none, terminal, true, false, "headless: " * why)
+    why ≢ nothing && return Detection(:none, terminal, true, false, false, "headless: " * why)
 
     forced = parse_override(get(env, OVERRIDE_VARIABLE, ""))
-    forced ≢ nothing && return Detection(forced, terminal, false, false, "$OVERRIDE_VARIABLE asks for it")
+    forced ≢ nothing && return Detection(forced, terminal, false, false, true, "$OVERRIDE_VARIABLE asks for it")
 
     why = frontend_reason()
-    why ≢ nothing && return Detection(:none, terminal, false, false, why)
+    why ≢ nothing && return Detection(:none, terminal, false, false, false, why)
 
     isempty(strip(get(env, PANE_VARIABLE, ""))) ||
-        return Detection(:mux, terminal, false, false, "$PANE_VARIABLE designates a multiplexer pane for graphics")
+        return Detection(:mux, terminal, false, false, false, "$PANE_VARIABLE designates a multiplexer pane for graphics")
 
     answer = query ? probe(input, output; timeout) : ProbeResult()
     protocol, reason = choose_protocol(terminal, answer)
-    return Detection(protocol, terminal, false, answer.answered, reason)
+    return Detection(protocol, terminal, false, answer.answered, false, reason)
 end

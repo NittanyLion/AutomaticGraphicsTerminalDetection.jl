@@ -53,7 +53,11 @@ only the one that the terminal needs is loaded.
    WezTerm answers for kitty.  When the terminal cannot be asked ( standard
    input is not a terminal ) or does not answer within a second, the name
    alone decides.
-6. **Nothing found?**  The fallback: pictures drawn with colored Unicode blocks.
+6. **Nothing found?**  Then the terminal is not a graphics terminal.  The
+   package says so in a warning and uses the fallback: pictures drawn with
+   colored Unicode blocks.  `JULIA_GRAPHICS_TERMINAL=fallback` gives the
+   fallback without the warning, and there is never a warning in a headless
+   session.
 
 Inside tmux or screen the multiplexer answers the queries, and it passes on
 sixel at most; without sixel the fallback is used, unless a pane is designated.
@@ -96,6 +100,34 @@ Detection: protocol :kitty, terminal kitty, terminal queried
   the terminal answered the kitty graphics query
 ```
 
+## Example
+
+`examples/gallery.jl` is a small application: a gallery of four Plots figures
+for the terminal.  It has no terminal code in it; loading this package is what
+makes `display` draw the figures in the terminal.
+
+```sh
+julia --project=examples -e 'using Pkg; Pkg.instantiate()'   # once
+julia --project=examples examples/gallery.jl                 # every figure
+julia --project=examples examples/gallery.jl walk bell       # the ones named
+julia --project=examples examples/gallery.jl --list          # what there is
+```
+
+It starts by saying what was detected, and in a headless session, where the
+package does nothing, it writes the figures to PNG files instead:
+
+```
+$ julia --project=examples examples/gallery.jl > log.txt; cat log.txt
+terminal graphics: :none ( terminal: kitty )
+  headless: standard output is not a terminal
+
+bell: Histogram of standard normal draws under the density they were drawn from. -> /tmp/gallery-etrFUS/bell.png
+...
+```
+
+The example environment finds the package through a `[sources]` entry, which
+needs Julia 1.11 or later.
+
 ## Staying on top
 
 Julia shows a value with the topmost display that can show it.  Two things
@@ -110,8 +142,9 @@ would otherwise push the terminal graphics display down:
 
 ## Limitations
 
-- Asking the terminal is switched off on Windows, where it is untested; there
-  the terminal's name decides.  `AGTD.activate!( query = true )` tries anyway.
+- Asking the terminal is untested on Windows.  Should it misbehave there,
+  `JULIA_GRAPHICS_TERMINAL` set to a protocol skips the question, and
+  `AGTD.activate!( query = false )` goes by the terminal's name alone.
 - Keys typed during the fraction of a second that the terminal is being asked
   are lost.
 - The fallback draws every picture that can be shown as a PNG in the terminal,

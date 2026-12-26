@@ -183,6 +183,17 @@ end
 
 # ---------------------------------------------------------------------------
 
+# A terminal that is not a graphics terminal gets the fallback, and its user is
+# told so, unless the fallback is what was asked for.
+function warn_no_graphics(detection::Detection)
+    (detection.protocol ≡ :fallback && !detection.forced) || return nothing
+    name = isempty(detection.terminal) ? "This terminal" : "This terminal ( $(detection.terminal) )"
+    @warn "$name is not a graphics terminal: $(detection.reason). " *
+          "Pictures are drawn with Unicode blocks instead. " *
+          "Set $OVERRIDE_VARIABLE to fallback to have that without this warning, or to none for no pictures in the terminal."
+    return nothing
+end
+
 """
     activate!(; kwargs...) -> Detection
     activate!(detection::Detection) -> Detection
@@ -192,6 +203,10 @@ package for its graphics protocol and put that package's display on top of the
 display stack.  This is what loading the package does.  When the package for
 the detected protocol cannot be loaded, the fallback is used instead.  In a
 headless session nothing is loaded and the display stack is left alone.
+
+A terminal that is not a graphics terminal gets the fallback and a warning
+saying so; there is no warning when `JULIA_GRAPHICS_TERMINAL` asks for the
+fallback, and none in a headless session.
 
 Call it again to put the display back on top, or after the terminal changed.
 """
@@ -203,6 +218,7 @@ function activate!(detection::Detection; env = ENV)
     # nothing is ever loaded while precompiling, whatever was asked for
     (detection.protocol ≡ :none || generating_output()) && return detection
 
+    warn_no_graphics(detection)
     tries = detection.protocol ≡ :fallback ? (:fallback,) : (detection.protocol, :fallback)
     for protocol ∈ tries
         try

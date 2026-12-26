@@ -1,0 +1,11 @@
+[deps]
+AutomaticGraphicsTerminalDetection = "306e8b1d-c1d0-44f7-a8c0-4550d478cb59"
+Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+
+[sources]
+AutomaticGraphicsTerminalDetection = {path = ".."}
+
+[compat]
+Plots = "1"
+julia = "1.11"

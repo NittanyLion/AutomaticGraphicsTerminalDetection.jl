@@ -182,16 +182,26 @@ Base.show(io::IO, ::MIME"image/png", ::Pic) =
     @testset "fallback display" begin
         before = copy(Base.Multimedia.displays)
         # the fallback is what activation ends up with when asked for it
-        d = A.activate!(A.Detection(:fallback, "", false, false, "test"))
+        asked = A.Detection(:fallback, "", false, false, true, "test")
+        d = A.activate!(asked)
         @test d.protocol ≡ :fallback && A.protocol() ≡ :fallback
         @test Base.Multimedia.displays[end] isa A.FallbackDisplay
         @test "ImageInTerminal" ∈ loaded_backends()
-        A.activate!(A.Detection(:fallback, "", false, false, "test"))
+        A.activate!(asked)
         @test count(x -> x isa A.FallbackDisplay, Base.Multimedia.displays) == 1
         A.deactivate!()
         @test A.protocol() ≡ :none
         @test !any(x -> x isa A.FallbackDisplay, Base.Multimedia.displays)
         @test all(x -> x ∈ Base.Multimedia.displays, before)
+
+        # a terminal found to be without graphics gets a warning with the fallback;
+        # asking for the fallback, or having no terminal, gets none
+        found = A.Detection(:fallback, "xterm", false, true, false, "the terminal reports no graphics protocol")
+        @test_logs (:warn, r"xterm.*is not a graphics terminal: the terminal reports no graphics protocol") A.activate!(found)
+        @test A.protocol() ≡ :fallback
+        @test_logs A.activate!(asked)
+        @test_logs A.activate!(A.Detection(:none, "", true, false, false, "headless"))
+        A.deactivate!()
 
         io = IOBuffer()
         display(A.FallbackDisplay(io), Pic())
@@ -214,6 +224,7 @@ Base.show(io::IO, ::MIME"image/png", ::Pic) =
                 @test field(out, "RESULT", "headless") == "false"
                 @test field(out, "RESULT", "top") == "KittyDisplay"
                 @test occursin("\e_G", picture(out))
+                @test !occursin("is not a graphics terminal", out)
                 @test occursin("\"just text\"", out)
                 # a display pushed by a package loaded later does not cover ours
                 @test field(out, "AFTERLOAD", "top") == "KittyDisplay"
@@ -236,6 +247,7 @@ Base.show(io::IO, ::MIME"image/png", ::Pic) =
                 @test field(out, "RESULT", "top") == "FallbackDisplay"
                 @test occursin(r"\e\[[34]8;[25];", picture(out))
                 @test !occursin("\e_G", picture(out))
+                @test occursin("is not a graphics terminal", out)
                 @test occursin("\"just text\"", out)
             end
 
@@ -268,6 +280,10 @@ Base.show(io::IO, ::MIME"image/png", ::Pic) =
                 out, queries = fake_terminal(:kitty, CHILD; env = ("JULIA_GRAPHICS_TERMINAL" => "sixel",))
                 @test queries == 0
                 @test field(out, "RESULT", "protocol") == "sixel"
+                # the fallback that was asked for comes without the warning
+                out, queries = fake_terminal(:plain, CHILD; env = ("JULIA_GRAPHICS_TERMINAL" => "fallback",))
+                @test field(out, "RESULT", "protocol") == "fallback"
+                @test !occursin("is not a graphics terminal", out)
                 out, queries = fake_terminal(:kitty, CHILD; env = ("JULIA_GRAPHICS_TERMINAL" => "none",))
                 @test queries == 0
                 @test field(out, "RESULT", "protocol") == "none"
