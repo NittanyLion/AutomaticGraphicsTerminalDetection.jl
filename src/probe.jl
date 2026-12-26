@@ -1,0 +1,90 @@
+# Asking the terminal itself what it can draw.
+#
+# The kitty documentation prescribes the test: send a graphics query followed by
+# a request for the primary device attributes ( DA1 ).  Every terminal answers
+# DA1; one that speaks the kitty protocol answers the graphics query first.
+# https://sw.kovidgoyal.net/kitty/graphics-protocol/#querying-support-and-available-transmission-mediums
+#
+# The DA1 answer is `CSI ? Ps ; ... ; Ps c`, and attribute 4 in it means sixel.
+# https://vt100.net/docs/vt510-rm/DA1.html
+
+const KITTY_QUERY = "\e_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\e\\"
+const DA1_QUERY = "\e[c"
+
+const KITTY_REPLY = r"\e_Gi=31[^;\e]*;([^\e]*)\e\x5c"
+const DA1_REPLY = r"\e\[\?([0-9;]*)c"
+
+"""
+    ProbeResult
+
+What the terminal answered to an active query: `answered` says whether a
+device attributes reply came back at all ( `false` after a timeout, or when
+there was no terminal to ask ), `kitty` and `sixel` whether it reported the
+kitty graphics protocol and sixel, and `reply` holds the raw answer.
+"""
+struct ProbeResult
+    answered::Bool
+    kitty::Bool
+    sixel::Bool
+    reply::String
+end
+
+ProbeResult() = ProbeResult(false, false, false, "")
+
+"""
+    parse_probe_reply(reply) -> ProbeResult
+
+Interpret the terminal's answer to the kitty graphics query plus DA1 request.
+"""
+function parse_probe_reply(reply::AbstractString)
+    da1 = match(DA1_REPLY, reply)
+    da1 ≡ nothing && return ProbeResult(false, false, false, String(reply))
+    kitty = match(KITTY_REPLY, reply)
+    # a graphics answer only counts when it precedes the DA1 answer, which is
+    # the order the terminal must reply in
+    haskitty = kitty ≢ nothing && kitty.offset < da1.offset
+    hassixel = "4" ∈ split(da1.captures[1], ';')
+    return ProbeResult(true, haskitty, hassixel, String(reply))
+end
+
+# replies are plain ASCII; dropping everything else keeps stray bytes from
+# tripping up the regular expressions
+asciistring(bytes::Vector{UInt8}) = String(filter(<(0x80), bytes))
+
+setraw!(tty::Base.TTY, raw::Bool) =
+    ccall(:jl_tty_set_mode, Int32, (Ptr{Cvoid}, Int32), tty.handle, raw) == 0
+
+"""
+    probe(input = stdin, output = stdout; timeout = 1.0) -> ProbeResult
+
+Ask the terminal which graphics protocols it supports.  The query is written to
+`output` and the answer read from `input`, which is put in raw mode for the
+duration so that the answer is neither echoed nor held back until a newline.
+Gives up after `timeout` seconds.  When either stream is not a terminal nothing
+is sent and an unanswered [`ProbeResult`](@ref) comes back.
+"""
+function probe(input::Base.TTY, output::Base.TTY; timeout::Real = 1.0)
+    bytes = UInt8[]
+    wasreading = input.status == Base.StatusActive
+    setraw!(input, true) || return ProbeResult()
+    try
+        Base.start_reading(input)
+        write(output, KITTY_QUERY, DA1_QUERY)
+        flush(output)
+        deadline = time() + timeout
+        while time() < deadline
+            if bytesavailable(input) > 0
+                append!(bytes, readavailable(input))
+                occursin(DA1_REPLY, asciistring(bytes)) && break
+            else
+                sleep(0.002)
+            end
+        end
+    finally
+        wasreading || Base.stop_reading(input)
+        setraw!(input, false)
+    end
+    return parse_probe_reply(asciistring(bytes))
+end
+
+probe(input::IO = stdin, output::IO = stdout; timeout::Real = 1.0) = ProbeResult()
