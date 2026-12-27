@@ -51,14 +51,91 @@ function Base.display(d::FallbackDisplay, m::MIME"image/png", @nospecialize(x))
     return nothing
 end
 
+"""
+    block_color_depth(env = ENV) -> Int
+
+The color depth for the Unicode blocks: 24 bits when `COLORTERM` says the
+terminal has them, else 8.  screen is given 8 whatever `COLORTERM` says, since
+that variable is inherited from the terminal around it and screen garbles
+24-bit colors.
+"""
+function block_color_depth(env = ENV)
+    terminal_identity(env) == "screen" && return 8
+    return lowercase(get(env, "COLORTERM", "")) ∈ ("24bit", "truecolor") ? 24 : 8
+end
+
 function draw_blocks(io::IO, png::IO)
     pngfiles = Base.require(PNG_PACKAGE)
     blocks = Base.require(BLOCKS_PACKAGE)
     image = Base.invokelatest(getfield(pngfiles, :load), png)
+    # ImageInTerminal asks the terminal about sixel when it is loaded and would
+    # use it for larger pictures; the fallback is for terminals found to be
+    # without it ( tmux reports sixel that it cannot draw ), so blocks it is
+    getfield(blocks, :ENCODER_BACKEND)[] = :XTermColors
+    Base.invokelatest(getfield(blocks, :set_colormode), block_color_depth())
     # the picture is made of colors, so ask for them whatever `io` says
     Base.invokelatest(getfield(blocks, :imshow), IOContext(io, :color => true), image)
     println(io)
     return nothing
+end
+
+# ---------------------------------------------------------------------------
+# sixel inside tmux
+
+"""
+    RawSixelDisplay(mod, io = stdout)
+
+Display that writes sixel as it is, with the encoder that SixelTerm ( `mod` )
+uses.  SixelTerm's own display wraps every picture in tmux's passthrough
+sequence when `TERM` names tmux or screen; tmux drops that unless
+`allow-passthrough` is on, and a tmux that draws sixel does not need it.
+"""
+struct RawSixelDisplay{T<:IO} <: AbstractDisplay
+    mod::Module
+    io::T
+end
+
+RawSixelDisplay(mod::Module) = RawSixelDisplay(mod, stdout)
+
+const SIXEL_FORMATS = (MIME"image/png"() => :PNG, MIME"image/tiff"() => :TIFF, MIME"image/jpeg"() => :JPEG)
+
+Base.displayable(::RawSixelDisplay, m::MIME) = any(==(m) ∘ first, SIXEL_FORMATS)
+
+function Base.display(d::RawSixelDisplay, @nospecialize(x))
+    for (mime, format) ∈ SIXEL_FORMATS
+        showable(mime, x) && return display_sixel(d, mime, format, x)
+    end
+    # a MethodError sends `display` on to the next display in the stack
+    throw(MethodError(display, (d, x)))
+end
+
+function Base.display(d::RawSixelDisplay, m::MIME, @nospecialize(x))
+    for (mime, format) ∈ SIXEL_FORMATS
+        mime == m && return display_sixel(d, mime, format, x)
+    end
+    throw(MethodError(display, (d, m, x)))
+end
+
+function display_sixel(d::RawSixelDisplay, mime::MIME, format::Symbol, @nospecialize(x))
+    buffer = IOBuffer()
+    show(buffer, mime, x)
+    seekstart(buffer)
+    Base.invokelatest(draw_sixel, d.mod, d.io, buffer, format)
+    return nothing
+end
+
+function draw_sixel(mod::Module, io::IO, picture::IO, format::Symbol)
+    stream, dataformat = getfield(mod, :Stream), getfield(mod, :DataFormat)
+    image = getfield(mod, :load)(stream{dataformat{format}}(picture))
+    getfield(mod, :save)(stream{dataformat{:SIXEL}}(io), image)
+    return nothing
+end
+
+# SixelTerm pushes its own display when loaded; the raw one replaces it
+function raw_sixel_display(mod::Module)
+    own = getfield(mod, :SixelDisplay)
+    filter!(x -> !(x isa own), Base.Multimedia.displays)
+    return RawSixelDisplay(mod)
 end
 
 # ---------------------------------------------------------------------------
@@ -92,11 +169,12 @@ end
 disable_mux(mod::Module) = getfield(mod, :disable)(; verbose = false)
 
 """
-    backend_display(protocol; env = ENV) -> AbstractDisplay
+    backend_display(protocol; env = ENV, raw = false) -> AbstractDisplay
 
-Load the package that draws with `protocol` and return its display.
+Load the package that draws with `protocol` and return its display.  With
+`raw` sixel is written as it is, see [`RawSixelDisplay`](@ref).
 """
-function backend_display(protocol::Symbol; env = ENV)
+function backend_display(protocol::Symbol; env = ENV, raw::Bool = false)
     if protocol ≡ :fallback
         Base.require(PNG_PACKAGE)
         Base.require(BLOCKS_PACKAGE)
@@ -108,6 +186,7 @@ function backend_display(protocol::Symbol; env = ENV)
     end
     package, name = BACKENDS[protocol]
     mod = Base.require(package)
+    protocol ≡ :sixel && raw && return Base.invokelatest(raw_sixel_display, mod)::AbstractDisplay
     return Base.invokelatest(construct, mod, name)::AbstractDisplay
 end
 
@@ -186,6 +265,11 @@ end
 # A terminal that is not a graphics terminal gets the fallback, and its user is
 # told so, unless the fallback is what was asked for.
 function warn_no_graphics(detection::Detection)
+    if detection.protocol ≡ :none && !detection.forced && !detection.headless && detection.terminal ∈ PICTURELESS_TERMINALS
+        @warn "This terminal ( $(detection.terminal) ) is not a graphics terminal: $(detection.reason). " *
+              "No pictures are drawn in it."
+        return nothing
+    end
     (detection.protocol ≡ :fallback && !detection.forced) || return nothing
     name = isempty(detection.terminal) ? "This terminal" : "This terminal ( $(detection.terminal) )"
     @warn "$name is not a graphics terminal: $(detection.reason). " *
@@ -216,13 +300,16 @@ function activate!(detection::Detection; env = ENV)
     deactivate!()
     DETECTION[] = detection
     # nothing is ever loaded while precompiling, whatever was asked for
-    (detection.protocol ≡ :none || generating_output()) && return detection
-
+    generating_output() && return detection
     warn_no_graphics(detection)
+    detection.protocol ≡ :none && return detection
+
+    # tmux draws sixel itself; SixelTerm would wrap it for passthrough
+    raw = detection.terminal == "tmux" && !detection.forced
     tries = detection.protocol ≡ :fallback ? (:fallback,) : (detection.protocol, :fallback)
     for protocol ∈ tries
         try
-            d = backend_display(protocol; env)
+            d = backend_display(protocol; env, raw)
             raise_display!(d)
             ACTIVE_DISPLAY[] = d
             ACTIVE_PROTOCOL[] = protocol

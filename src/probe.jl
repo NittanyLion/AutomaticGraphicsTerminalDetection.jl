@@ -17,6 +17,13 @@
 const KITTY_QUERY = "\e_Gi=31,s=1,v=1,a=q,t=d,f=24,o=z;eJxjYGAAAAADAAE=\e\\"
 const DA1_QUERY = "\e[c"
 
+# A terminal that does not know the graphics query may print part of it as
+# text ( QTerminal, urxvt and zutty do ).  The cursor is saved before the query
+# and, when no graphics answer came back, put back afterward and everything
+# after it erased.
+const SAVE_CURSOR = "\e7"
+const RESTORE_AND_ERASE = "\e8\e[J"
+
 const KITTY_REPLY = r"\e_Gi=31[^;\e]*;([^\e]*)\e\x5c"
 const DA1_REPLY = r"\e\[\?([0-9;]*)c"
 
@@ -63,21 +70,29 @@ setraw!(tty::Base.TTY, raw::Bool) =
     ccall(:jl_tty_set_mode, Int32, (Ptr{Cvoid}, Int32), tty.handle, raw) == 0
 
 """
-    probe(input = stdin, output = stdout; timeout = 1.0) -> ProbeResult
+    probe(input = stdin, output = stdout; timeout = 1.0, kitty = true) -> ProbeResult
 
 Ask the terminal which graphics protocols it supports.  The query is written to
 `output` and the answer read from `input`, which is put in raw mode for the
 duration so that the answer is neither echoed nor held back until a newline.
 Gives up after `timeout` seconds.  When either stream is not a terminal nothing
 is sent and an unanswered [`ProbeResult`](@ref) comes back.
+
+With `kitty = false` only the device attributes are asked for.  That is how a
+terminal multiplexer is asked: tmux takes the graphics query for a new title of
+its pane and would pass no kitty graphics on anyway.
+
+A terminal that does not know the graphics query may print part of it.  So
+when no answer to it came back, the cursor is put back where it was before the
+query and the rest of the screen after it is erased.
 """
-function probe(input::Base.TTY, output::Base.TTY; timeout::Real = 1.0)
+function probe(input::Base.TTY, output::Base.TTY; timeout::Real = 1.0, kitty::Bool = true)
     bytes = UInt8[]
     wasreading = input.status == Base.StatusActive
     setraw!(input, true) || return ProbeResult()
     try
         Base.start_reading(input)
-        write(output, KITTY_QUERY, DA1_QUERY)
+        kitty ? write(output, SAVE_CURSOR, KITTY_QUERY, DA1_QUERY) : write(output, DA1_QUERY)
         flush(output)
         deadline = time() + timeout
         while time() < deadline
@@ -88,6 +103,10 @@ function probe(input::Base.TTY, output::Base.TTY; timeout::Real = 1.0)
                 sleep(0.002)
             end
         end
+        if kitty && !occursin(KITTY_REPLY, asciistring(bytes))
+            write(output, RESTORE_AND_ERASE)
+            flush(output)
+        end
     finally
         wasreading || Base.stop_reading(input)
         setraw!(input, false)
@@ -95,4 +114,4 @@ function probe(input::Base.TTY, output::Base.TTY; timeout::Real = 1.0)
     return parse_probe_reply(asciistring(bytes))
 end
 
-probe(input::IO = stdin, output::IO = stdout; timeout::Real = 1.0) = ProbeResult()
+probe(input::IO = stdin, output::IO = stdout; timeout::Real = 1.0, kitty::Bool = true) = ProbeResult()

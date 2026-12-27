@@ -18,6 +18,11 @@ struct Pic end
 Base.show(io::IO, ::MIME"image/png", ::Pic) =
     PNGFiles.save(io, [UInt8(mod(i * j, 256)) for i ∈ 1:48, j ∈ 1:64])
 
+# large enough for ImageInTerminal to prefer sixel when it thinks it can
+struct Big end
+Base.show(io::IO, ::MIME"image/png", ::Big) =
+    PNGFiles.save(io, [UInt8(mod(i * j, 256)) for i ∈ 1:96, j ∈ 1:128])
+
 @testset "AutomaticGraphicsTerminalDetection" begin
 
     @testset "loading is a no-op when told so" begin
@@ -36,6 +41,9 @@ Base.show(io::IO, ::MIME"image/png", ::Pic) =
         contour = A.parse_probe_reply("\e_Gi=31;ENOTSUP:compressed payloads are not supported\e\\\e[?65;1;3;4;7c")
         @test contour.answered && !contour.kitty && contour.sixel
         @test occursin("o=z", A.KITTY_QUERY)
+        # the cursor is saved before the query so that what a terminal printed
+        # of it can be erased
+        @test A.SAVE_CURSOR == "\e7" && A.RESTORE_AND_ERASE == "\e8\e[J"
 
         sixel = A.parse_probe_reply("\e[?62;4;22c")
         @test sixel.answered && !sixel.kitty && sixel.sixel
@@ -92,6 +100,16 @@ Base.show(io::IO, ::MIME"image/png", ::Pic) =
         @test id("TERM" => "xterm-kitty", "TMUX" => "/tmp/tmux-1000/default,1,0") == "tmux"
         @test id("TERM" => "screen-256color") == "screen"
         @test A.inmultiplexer(Dict("TERM" => "screen")) && !A.inmultiplexer(Dict("TERM" => "xterm"))
+        # zellij keeps the TERM of the terminal around it and sets ZELLIJ
+        @test id("TERM" => "xterm-kitty", "ZELLIJ" => "0", "KITTY_WINDOW_ID" => "1") == "zellij"
+        @test !A.inmultiplexer(Dict("TERM" => "xterm-kitty", "ZELLIJ" => "0"))
+        @test id("TERM" => "Eterm") == "eterm"
+        # a terminal that was asked and stayed silent is named by TERM alone
+        named(pairs...) = A.terminal_identity(Dict{String,String}(pairs...); inherited = false)
+        @test named("TERM" => "xterm-256color", "KITTY_WINDOW_ID" => "1") == ""
+        @test named("TERM" => "xterm-256color", "TERM_PROGRAM" => "WezTerm") == ""
+        @test named("TERM" => "xterm-kitty") == "kitty"
+        @test named("TERM" => "tmux-256color") == "tmux"
     end
 
     @testset "choosing the protocol" begin
@@ -124,6 +142,18 @@ Base.show(io::IO, ::MIME"image/png", ::Pic) =
         @test choice("tmux", answer(kitty = true)) ≡ :fallback
         @test choice("tmux", silent) ≡ :fallback
         @test choice("screen", answer()) ≡ :fallback
+        # tmux reports sixel whatever the terminal it is attached to can do
+        outer(o) = first(A.choose_protocol("tmux", answer(sixel = true); outersixel = o))
+        @test outer(true) ≡ :sixel && outer(nothing) ≡ :sixel && outer(false) ≡ :fallback
+        @test first(A.choose_protocol("tmux", answer(); outersixel = true)) ≡ :fallback
+        @test A.tmux_outer_sixel(Dict{String,String}()) ≡ nothing
+        @test A.tmux_outer_sixel(Dict("TMUX" => "/nonexistent/socket,1,0", "PATH" => get(ENV, "PATH", ""))) ≡ nothing
+        # zellij passes the terminal's own answers on
+        @test choice("zellij", answer(kitty = true)) ≡ :kitty
+        @test choice("zellij", answer(sixel = true)) ≡ :sixel
+        @test choice("zellij", silent) ≡ :fallback
+        # Eterm draws no pictures of any kind
+        @test choice("eterm", silent) ≡ :none && choice("eterm", answer(sixel = true)) ≡ :none
         @test all(p -> p ∈ A.PROTOCOLS, (choice(t, a) for t ∈ ("", "kitty", "tmux", "iterm2") for a ∈ (silent, answer())))
     end
 
@@ -214,6 +244,9 @@ Base.show(io::IO, ::MIME"image/png", ::Pic) =
         @test A.protocol() ≡ :fallback
         @test_logs A.activate!(asked)
         @test_logs A.activate!(A.Detection(:none, "", true, false, false, "headless"))
+        @test_logs (:warn, r"eterm.*No pictures are drawn") A.activate!(A.Detection(:none, "eterm", false, false, false, "no blocks"))
+        @test A.protocol() ≡ :none
+        @test_logs A.activate!(A.Detection(:none, "eterm", true, false, false, "headless"))
         A.deactivate!()
 
         io = IOBuffer()
@@ -222,9 +255,49 @@ Base.show(io::IO, ::MIME"image/png", ::Pic) =
         @test occursin(r"\e\[[34]8;[25];", drawn)    # colored cells
         @test occursin('▀', drawn) || occursin('█', drawn) || occursin('▄', drawn)
         @test displayable(A.FallbackDisplay(io), MIME"image/png"())
+        # blocks also when ImageInTerminal believes the terminal has sixel
+        imageinterminal = Base.require(A.BLOCKS_PACKAGE)
+        imageinterminal.ENCODER_BACKEND[] = :Sixel
+        display(A.FallbackDisplay(io), Big())
+        @test occursin('▀', String(take!(io)))
+        @test imageinterminal.ENCODER_BACKEND[] ≡ :XTermColors
         # what is not a picture goes on down the display stack
         @test_throws MethodError display(A.FallbackDisplay(io), "just text")
         @test position(io) == 0
+
+        # 24-bit colors only where COLORTERM promises them, and never in screen
+        depth(pairs...) = A.block_color_depth(Dict{String,String}(pairs...))
+        @test depth("TERM" => "xterm-256color") == 8
+        @test depth("TERM" => "xterm-256color", "COLORTERM" => "truecolor") == 24
+        @test depth("TERM" => "screen", "COLORTERM" => "truecolor") == 8
+        @test depth("TERM" => "tmux-256color", "COLORTERM" => "truecolor") == 24
+    end
+
+    @testset "raw sixel display" begin
+        before = copy(Base.Multimedia.displays)
+        sixelterm = Base.require(A.SIXEL_PACKAGE)
+        io = IOBuffer()
+        d = A.RawSixelDisplay(sixelterm, io)
+        withenv("TERM" => "tmux-256color") do
+            display(d, Pic())
+        end
+        drawn = String(take!(io))
+        # sixel as it is, not wrapped for tmux's passthrough
+        @test startswith(drawn, "\eP") && !occursin("tmux;", drawn) && endswith(rstrip(drawn), "\e\\")
+        @test displayable(d, MIME"image/png"()) && !displayable(d, MIME"text/plain"())
+        @test_throws MethodError display(d, "just text")
+        # inside tmux the raw display replaces SixelTerm's own
+        found = A.Detection(:sixel, "tmux", false, true, false, "tmux reports sixel support")
+        A.activate!(found)
+        @test Base.Multimedia.displays[end] isa A.RawSixelDisplay
+        @test !any(x -> x isa sixelterm.SixelDisplay, Base.Multimedia.displays)
+        A.deactivate!()
+        @test !any(x -> x isa A.RawSixelDisplay, Base.Multimedia.displays)
+        # asking for sixel by name keeps SixelTerm's display
+        A.activate!(A.Detection(:sixel, "tmux", false, false, true, "test"))
+        @test Base.Multimedia.displays[end] isa sixelterm.SixelDisplay
+        A.deactivate!()
+        @test all(x -> x ∈ Base.Multimedia.displays, before)
     end
 
     if can_fake_terminal()

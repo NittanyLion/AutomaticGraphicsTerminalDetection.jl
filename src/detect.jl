@@ -93,7 +93,8 @@ end
     inmultiplexer(env = ENV) -> Bool
 
 Whether the session runs inside tmux or screen, which sit between Julia and the
-terminal and decide what gets through.
+terminal and decide what gets through.  zellij does not count: it passes the
+terminal's own answers on, and keeps the terminal's `TERM`.
 """
 function inmultiplexer(env = ENV)
     term = get(env, "TERM", "")
@@ -105,7 +106,7 @@ end
 const GENERIC_TERM = r"^(xterm(-(\d+)?color|-direct)?)?$"
 
 """
-    terminal_identity(env = ENV) -> String
+    terminal_identity(env = ENV; inherited = true) -> String
 
 Best guess at the terminal emulator from the environment variables that
 terminals set for their children; the empty string when none is recognized.
@@ -114,10 +115,13 @@ variables ( `TERM_PROGRAM`, `KITTY_WINDOW_ID` and the like ) are inherited by
 a terminal started from another one, so they count only when `TERM` names no
 terminal in particular ( unset, `xterm`, `xterm-256color` and such ); with a
 `TERM` that names an unrecognized terminal the answer is the empty string.
+With `inherited = false` they do not count at all.  Inside zellij, which sets
+`ZELLIJ` and keeps the `TERM` of the terminal it runs in, the answer is
+`"zellij"`.
 This is a hint only, and may not survive ssh, which is why [`detect`](@ref)
 asks the terminal itself whenever it can.
 """
-function terminal_identity(env = ENV)
+function terminal_identity(env = ENV; inherited::Bool = true)
     term = get(env, "TERM", "")
     program = get(env, "TERM_PROGRAM", "")
     set(name) = !isempty(get(env, name, ""))
@@ -125,6 +129,8 @@ function terminal_identity(env = ENV)
     if inmultiplexer(env)
         return set("TMUX") || startswith(term, "tmux") ? "tmux" : "screen"
     end
+    set("ZELLIJ") && return "zellij"
+    term == "Eterm" && return "eterm"
     term == "xterm-kitty" && return "kitty"
     term == "xterm-ghostty" && return "ghostty"
     term == "wezterm" && return "wezterm"
@@ -135,7 +141,7 @@ function terminal_identity(env = ENV)
     term == "contour" && return "contour"
 
     # from here on the variables may have been inherited from another terminal
-    occursin(GENERIC_TERM, term) || return ""
+    (inherited && occursin(GENERIC_TERM, term)) || return ""
     lowercase(program) == "ghostty" && return "ghostty"
     program == "WezTerm" && return "wezterm"
     program == "rio" && return "rio"
@@ -156,20 +162,49 @@ end
 const KITTY_TERMINALS = ("kitty", "ghostty")
 const ITERM2_TERMINALS = ("iterm2", "wezterm")
 const SIXEL_TERMINALS = ("foot", "mlterm", "contour")
+# terminals that draw neither graphics nor the Unicode blocks of the fallback
+const PICTURELESS_TERMINALS = ("eterm",)
 
 """
-    choose_protocol(terminal, probe::ProbeResult) -> (protocol, reason)
+    tmux_outer_sixel(env = ENV) -> Union{Nothing, Bool}
+
+Whether the terminal that tmux is attached to draws sixel, going by tmux's
+`client_termfeatures`; `nothing` when tmux cannot be asked.  tmux itself
+reports sixel in its device attributes whatever that terminal can do, and
+shows a placeholder instead of the picture when it cannot.
+"""
+function tmux_outer_sixel(env = ENV)
+    isempty(get(env, "TMUX", "")) && return nothing
+    try
+        command = `tmux display-message -p "#{client_termfeatures}"`
+        env ≡ ENV || (command = setenv(command, Dict{String,String}(String(k) => String(v) for (k, v) ∈ env)))
+        features = strip(read(pipeline(command; stderr = devnull), String))
+        isempty(features) && return nothing
+        return "sixel" ∈ split(features, ',')
+    catch
+        return nothing
+    end
+end
+
+"""
+    choose_protocol(terminal, probe::ProbeResult; outersixel = nothing) -> (protocol, reason)
 
 Pick the protocol for a terminal identified as `terminal` ( see
 [`terminal_identity`](@ref) ) that answered `probe` to an active query.  The
 terminal's own answer decides; the identity is used where the answer says
 nothing ( the iTerm2 protocol has no query that every terminal understands )
-and when there was no answer at all.
+and when there was no answer at all.  `outersixel` is what tmux says about the
+terminal it is attached to ( see [`tmux_outer_sixel`](@ref) ); `false` rules
+sixel out inside tmux.
 """
-function choose_protocol(terminal::AbstractString, probe::ProbeResult)
+function choose_protocol(terminal::AbstractString, probe::ProbeResult; outersixel::Union{Nothing,Bool} = nothing)
+    terminal ∈ PICTURELESS_TERMINALS &&
+        return :none, "$terminal draws neither graphics nor the Unicode blocks of the fallback"
     if terminal ∈ ("tmux", "screen")
         # a multiplexer passes neither the kitty nor the iTerm2 protocol
         # through to the terminal behind it unasked
+        probe.sixel && outersixel ≡ false &&
+            return :fallback, "$terminal draws sixel, but the terminal it is attached to does not"
         probe.sixel && return :sixel, "$terminal reports sixel support"
         return :fallback, "inside $terminal, which reports no graphics support"
     end
@@ -256,6 +291,10 @@ loading anything or touching the display stack.
 5. Otherwise the terminal is asked ( see [`probe`](@ref) ), unless `query` is
    `false` or `input` is not a terminal, and the answer is combined with the
    terminal's identity from the environment ( see [`choose_protocol`](@ref) ).
+   tmux and screen are asked for their device attributes only, and tmux is
+   also asked whether the terminal it is attached to draws sixel.  A terminal
+   that was asked and did not answer is identified by `TERM` alone, since the
+   terminal whose variables it may have inherited would have answered.
    A terminal with no graphics protocol, which is not a graphics terminal,
    gives `:fallback`; [`activate!`](@ref) warns about that.
 
@@ -276,7 +315,11 @@ function detect(; env = ENV, input::IO = stdin, output::IO = stdout,
     isempty(strip(get(env, PANE_VARIABLE, ""))) ||
         return Detection(:mux, terminal, false, false, false, "$PANE_VARIABLE designates a multiplexer pane for graphics")
 
-    answer = query ? probe(input, output; timeout) : ProbeResult()
-    protocol, reason = choose_protocol(terminal, answer)
+    multiplexed = terminal ∈ ("tmux", "screen")
+    asked = query && input isa Base.TTY && output isa Base.TTY && terminal ∉ PICTURELESS_TERMINALS
+    answer = asked ? probe(input, output; timeout, kitty = !multiplexed) : ProbeResult()
+    asked && !answer.answered && (terminal = terminal_identity(env; inherited = false))
+    outersixel = terminal == "tmux" && answer.sixel ? tmux_outer_sixel(env) : nothing
+    protocol, reason = choose_protocol(terminal, answer; outersixel)
     return Detection(protocol, terminal, false, answer.answered, false, reason)
 end

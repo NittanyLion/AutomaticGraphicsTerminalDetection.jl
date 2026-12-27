@@ -58,7 +58,11 @@ only the one that the terminal needs is loaded.
    alone decides.
    Variables other than `TERM` are inherited by a terminal started from
    another one, so they count toward the name only when `TERM` names no
-   terminal in particular ( unset, `xterm`, `xterm-256color` and such ).
+   terminal in particular ( unset, `xterm`, `xterm-256color` and such ), and
+   not at all when the terminal was asked and did not answer.
+   A terminal that does not know the kitty query may print part of it
+   ( QTerminal, urxvt and zutty do ); the package puts the cursor back and
+   erases that.
 6. **Nothing found?**  Then the terminal is not a graphics terminal.  The
    package says so in a warning and uses the fallback: pictures drawn with
    colored Unicode blocks.  `JULIA_GRAPHICS_TERMINAL=fallback` gives the
@@ -67,6 +71,15 @@ only the one that the terminal needs is loaded.
 
 Inside tmux or screen the multiplexer answers the queries, and it passes on
 sixel at most; without sixel the fallback is used, unless a pane is designated.
+A multiplexer is asked for its device attributes only, since tmux takes the
+kitty query for a new pane title.  tmux reports sixel whatever the terminal it
+is attached to can do, so tmux is also asked for that terminal's features
+( `client_termfeatures` ), and sixel is used only when they include it.  The
+picture is then written as plain sixel, which tmux draws itself, rather than
+wrapped for passthrough as SixelTerm does.  screen gets the fallback in 256
+colors.  zellij passes the terminal's own answers on and is treated as that
+terminal.  Eterm draws neither graphics nor Unicode blocks, so nothing is
+drawn there, with a warning.
 
 ## A pane for graphics inside tmux
 
@@ -158,7 +171,9 @@ would otherwise push the terminal graphics display down:
   `JULIA_GRAPHICS_TERMINAL=none` to keep the window.
 - The drawing itself is done by the packages in the table, with their settings
   and their limits.  SixelTerm, for one, wraps its output in tmux passthrough
-  whenever `TERM` starts with `screen` or `tmux`.
+  whenever `TERM` starts with `screen` or `tmux`; that is what happens when
+  `JULIA_GRAPHICS_TERMINAL=sixel` is set inside tmux, while a tmux found to
+  draw sixel gets plain sixel.
 
 ## Tests
 
@@ -167,6 +182,93 @@ queries the way a kitty, a sixel, a plain and a silent terminal would, and
 against a tmux server of its own for the pane backend.  That part needs Linux
 with the `script` command ( util-linux ) and, for the pane backend, `tmux`; it
 is skipped elsewhere.
+
+## Testing in real terminals
+
+`test/terminals/terminals.jl` tries the package in the terminal emulators of
+the machine it runs on.  Each terminal is started with `test/terminals/child.jl`,
+which loads the package, records what was detected and what the terminal
+answered, and draws a test picture; a screenshot is taken while the picture is
+up.  The script has a table of terminals for each system and reports a
+terminal that is not installed, or that does not start, and goes on.
+
+```sh
+julia test/terminals/terminals.jl                 # the terminals already installed
+julia test/terminals/terminals.jl --install       # install the missing ones first ( macOS, Windows )
+julia test/terminals/terminals.jl --manual        # also the terminals that need typing by hand
+julia test/terminals/terminals.jl --only kitty,wezterm
+julia test/terminals/terminals.jl --list          # what would run, and the command to run by hand
+julia test/terminals/terminals.jl --uninstall     # remove what --install installed
+julia test/terminals/terminals.jl --out <folder>  # results folder, default ~/agtd-terminals
+```
+
+The results folder gets `summary.md`, one `<name>.txt` per terminal with what
+was detected and the terminal's raw answer, and one `<name>.png` screenshot.
+The picture is right when the screenshot shows magenta, yellow, black and cyan
+quadrants with a white cross: sharp for kitty, iTerm2 and sixel, made of
+character cells for the fallback.  A terminal that the script cannot start is
+tested by running `child.jl` in it by hand; `--list` prints the command.
+
+### Linux
+
+```sh
+git clone https://github.com/NittanyLion/AutomaticGraphicsTerminalDetection.jl
+cd AutomaticGraphicsTerminalDetection.jl
+julia test/terminals/terminals.jl
+```
+
+The terminals found on the `PATH` are tested, in windows that open on the
+desktop; nothing is installed.  tmux, screen and zellij are run inside the
+first of kitty, foot, WezTerm, Ghostty and xterm that is there.  Screenshots
+need `import` ( ImageMagick ), `gnome-screenshot` or `grim`.
+
+### macOS
+
+Install [Julia](https://julialang.org/downloads) and, for `--install`,
+[Homebrew](https://brew.sh).  Then, in Terminal:
+
+```sh
+git clone https://github.com/NittanyLion/AutomaticGraphicsTerminalDetection.jl
+cd AutomaticGraphicsTerminalDetection.jl
+julia test/terminals/terminals.jl --install
+```
+
+Give the terminal that runs the script the Screen Recording permission
+( System Settings, Privacy & Security ) first, or the screenshots show the
+desktop background only.  Terminal.app, iTerm2, kitty, Ghostty, WezTerm,
+Alacritty, Rio, Contour, Tabby, xterm ( with XQuartz ), tmux, screen and
+zellij are started by the script; Hyper, Warp, Wave and the terminal of
+VS Code need `--manual`.  Ghostty and Tabby may ask whether to run the script.
+
+### Windows
+
+In PowerShell or a Command Prompt:
+
+```
+winget install julia -s msstore
+winget install -e --id Git.Git
+```
+
+Then, in a new window, so that `julia` and `git` are found:
+
+```
+git clone https://github.com/NittanyLion/AutomaticGraphicsTerminalDetection.jl
+cd AutomaticGraphicsTerminalDetection.jl
+julia test\terminals\terminals.jl --install
+```
+
+Windows Terminal, the classic console, WezTerm, Alacritty, Rio, Contour,
+mintty ( which comes with Git for Windows ), ConEmu and Tabby are started by
+the script; Hyper, Extraterm, Warp, Wave and the terminal of VS Code need
+`--manual`.
+
+### What has been run
+
+On Linux ( Ubuntu 26.04 ) the package was tried in about 35 terminals, and in tmux,
+screen and zellij, with a headless harness that is not part of the package;
+the script itself was run there with kitty, Contour and tmux.  The tables for
+macOS and Windows were written from documentation and have not been run on
+either system, and several of the package names in them are unconfirmed.
 
 ## Disclaimer
 
