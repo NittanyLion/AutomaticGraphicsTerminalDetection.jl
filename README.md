@@ -46,13 +46,19 @@ only the one that the terminal needs is loaded.
    prescribes, followed by a request for the
    [primary device attributes](https://vt100.net/docs/vt510-rm/DA1.html).  A
    terminal that speaks the kitty protocol answers the first; every terminal
-   answers the second, and attribute 4 in that answer means sixel.  The answer
+   answers the second, and attribute 4 in that answer means sixel.  The query
+   carries zlib-compressed image data, as KittyTerminalImages sends it, and
+   only the answer `OK` counts: Contour, which speaks the protocol without
+   compression, is therefore given sixel.  The answer
    is combined with the terminal's name as far as the environment gives it
    away ( `TERM`, `TERM_PROGRAM`, `KITTY_WINDOW_ID` and the like ): iTerm2 and
    WezTerm get the iTerm2 protocol, which has no query of this kind, unless
    WezTerm answers for kitty.  When the terminal cannot be asked ( standard
    input is not a terminal ) or does not answer within a second, the name
    alone decides.
+   Variables other than `TERM` are inherited by a terminal started from
+   another one, so they count toward the name only when `TERM` names no
+   terminal in particular ( unset, `xterm`, `xterm-256color` and such ).
 6. **Nothing found?**  Then the terminal is not a graphics terminal.  The
    package says so in a warning and uses the fallback: pictures drawn with
    colored Unicode blocks.  `JULIA_GRAPHICS_TERMINAL=fallback` gives the

@@ -30,8 +30,12 @@ Base.show(io::IO, ::MIME"image/png", ::Pic) =
         kitty = A.parse_probe_reply("\e_Gi=31;OK\e\\\e[?62;22c")
         @test kitty.answered && kitty.kitty && !kitty.sixel
 
-        # an error message is still an answer to the graphics query
-        @test A.parse_probe_reply("\e_Gi=31;ENOTSUPPORTED:bad\e\\\e[?62c").kitty
+        # an error message means the terminal cannot take what the kitty
+        # backend sends, as Contour says of compressed image data
+        @test !A.parse_probe_reply("\e_Gi=31;ENOTSUPPORTED:bad\e\\\e[?62c").kitty
+        contour = A.parse_probe_reply("\e_Gi=31;ENOTSUP:compressed payloads are not supported\e\\\e[?65;1;3;4;7c")
+        @test contour.answered && !contour.kitty && contour.sixel
+        @test occursin("o=z", A.KITTY_QUERY)
 
         sixel = A.parse_probe_reply("\e[?62;4;22c")
         @test sixel.answered && !sixel.kitty && sixel.sixel
@@ -68,6 +72,15 @@ Base.show(io::IO, ::MIME"image/png", ::Pic) =
         @test id("TERM" => "foot") == "foot"
         @test id("TERM" => "mlterm-256color") == "mlterm"
         @test id("TERM" => "xterm-256color", "TERMINAL_EMULATOR" => "Contour") == "contour"
+        # contour started from a kitty window inherits kitty's variables
+        @test id("TERM" => "contour", "TERM_PROGRAM" => "contour", "KITTY_WINDOW_ID" => "1") == "contour"
+        # inherited variables count only when TERM names no terminal in particular
+        @test id("TERM" => "xterm", "KITTY_WINDOW_ID" => "1") == "kitty"
+        @test id("KITTY_WINDOW_ID" => "1") == "kitty"
+        @test id("TERM" => "st-256color", "KITTY_WINDOW_ID" => "1") == ""
+        @test id("TERM" => "st-256color", "TERM_PROGRAM" => "iTerm.app") == ""
+        @test id("TERM" => "xterm-oddterm", "GHOSTTY_RESOURCES_DIR" => "/usr/share/ghostty") == ""
+        @test id("TERM" => "foot", "KONSOLE_VERSION" => "250400") == "foot"
         @test id("TERM" => "xterm-256color", "KONSOLE_VERSION" => "250400") == "konsole"
         @test id("TERM" => "xterm-256color", "WT_SESSION" => "abc") == "windows-terminal"
         @test id("TERM" => "xterm-256color") == ""

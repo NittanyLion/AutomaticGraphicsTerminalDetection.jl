@@ -7,8 +7,14 @@
 #
 # The DA1 answer is `CSI ? Ps ; ... ; Ps c`, and attribute 4 in it means sixel.
 # https://vt100.net/docs/vt510-rm/DA1.html
+#
+# The query carries its one pixel zlib-compressed ( `o=z` ), because that is
+# how KittyTerminalImages sends every image.  A terminal that speaks the
+# protocol without compression ( Contour 0.8 answers `ENOTSUP:compressed
+# payloads are not supported` ) could not show those images, so only the
+# answer `OK` counts.
 
-const KITTY_QUERY = "\e_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\e\\"
+const KITTY_QUERY = "\e_Gi=31,s=1,v=1,a=q,t=d,f=24,o=z;eJxjYGAAAAADAAE=\e\\"
 const DA1_QUERY = "\e[c"
 
 const KITTY_REPLY = r"\e_Gi=31[^;\e]*;([^\e]*)\e\x5c"
@@ -20,7 +26,7 @@ const DA1_REPLY = r"\e\[\?([0-9;]*)c"
 What the terminal answered to an active query: `answered` says whether a
 device attributes reply came back at all ( `false` after a timeout, or when
 there was no terminal to ask ), `kitty` and `sixel` whether it reported the
-kitty graphics protocol and sixel, and `reply` holds the raw answer.
+kitty graphics protocol ( with compressed image data ) and sixel, and `reply` holds the raw answer.
 """
 struct ProbeResult
     answered::Bool
@@ -42,7 +48,9 @@ function parse_probe_reply(reply::AbstractString)
     kitty = match(KITTY_REPLY, reply)
     # a graphics answer only counts when it precedes the DA1 answer, which is
     # the order the terminal must reply in
-    haskitty = kitty ≢ nothing && kitty.offset < da1.offset
+    # and only when it is `OK`: an error means the terminal cannot take the
+    # compressed data that the kitty backend sends
+    haskitty = kitty ≢ nothing && kitty.offset < da1.offset && kitty.captures[1] == "OK"
     hassixel = "4" ∈ split(da1.captures[1], ';')
     return ProbeResult(true, haskitty, hassixel, String(reply))
 end

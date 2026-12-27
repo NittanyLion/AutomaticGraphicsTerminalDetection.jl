@@ -100,14 +100,22 @@ function inmultiplexer(env = ENV)
     return !isempty(get(env, "TMUX", "")) || startswith(term, "tmux") || startswith(term, "screen")
 end
 
+# TERM values that name no terminal in particular: unset, or one of the xterm
+# entries that most terminals borrow
+const GENERIC_TERM = r"^(xterm(-(\d+)?color|-direct)?)?$"
+
 """
     terminal_identity(env = ENV) -> String
 
 Best guess at the terminal emulator from the environment variables that
 terminals set for their children; the empty string when none is recognized.
-This is a hint only: variables are inherited by anything started from the
-terminal and may not survive ssh, which is why [`detect`](@ref) asks the
-terminal itself whenever it can.
+`TERM` is looked at first, since every terminal sets it afresh.  The other
+variables ( `TERM_PROGRAM`, `KITTY_WINDOW_ID` and the like ) are inherited by
+a terminal started from another one, so they count only when `TERM` names no
+terminal in particular ( unset, `xterm`, `xterm-256color` and such ); with a
+`TERM` that names an unrecognized terminal the answer is the empty string.
+This is a hint only, and may not survive ssh, which is why [`detect`](@ref)
+asks the terminal itself whenever it can.
 """
 function terminal_identity(env = ENV)
     term = get(env, "TERM", "")
@@ -118,12 +126,21 @@ function terminal_identity(env = ENV)
         return set("TMUX") || startswith(term, "tmux") ? "tmux" : "screen"
     end
     term == "xterm-kitty" && return "kitty"
-    (term == "xterm-ghostty" || lowercase(program) == "ghostty") && return "ghostty"
-    (term == "wezterm" || program == "WezTerm") && return "wezterm"
+    term == "xterm-ghostty" && return "ghostty"
+    term == "wezterm" && return "wezterm"
     term ∈ ("foot", "foot-extra", "xterm-foot") && return "foot"
     startswith(term, "mlterm") && return "mlterm"
-    (term ∈ ("rio", "xterm-rio") || program == "rio") && return "rio"
-    (term ∈ ("alacritty", "xterm-alacritty") || program == "alacritty") && return "alacritty"
+    term ∈ ("rio", "xterm-rio") && return "rio"
+    term ∈ ("alacritty", "xterm-alacritty") && return "alacritty"
+    term == "contour" && return "contour"
+
+    # from here on the variables may have been inherited from another terminal
+    occursin(GENERIC_TERM, term) || return ""
+    lowercase(program) == "ghostty" && return "ghostty"
+    program == "WezTerm" && return "wezterm"
+    program == "rio" && return "rio"
+    program == "alacritty" && return "alacritty"
+    lowercase(program) == "contour" && return "contour"
     program == "iTerm.app" && return "iterm2"
     program == "vscode" && return "vscode"
     program == "Apple_Terminal" && return "apple-terminal"
