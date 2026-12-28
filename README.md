@@ -216,6 +216,7 @@ julia test/terminals/terminals.jl --only kitty,wezterm
 julia test/terminals/terminals.jl --list          # what would run, and the command to run by hand
 julia test/terminals/terminals.jl --uninstall     # remove what --install installed
 julia test/terminals/terminals.jl --out <folder>  # results folder, default ~/agtd-terminals
+julia test/terminals/terminals.jl --offscreen     # Linux: on a display of their own, not on the desktop
 ```
 
 The results folder gets `summary.md`, one `<name>.txt` per terminal with what
@@ -230,13 +231,26 @@ tested by running `child.jl` in it by hand; `--list` prints the command.
 ```sh
 git clone https://github.com/NittanyLion/AutomaticGraphicsTerminalDetection.jl
 cd AutomaticGraphicsTerminalDetection.jl
-julia test/terminals/terminals.jl
+julia test/terminals/terminals.jl --offscreen
 ```
 
-The terminals found on the `PATH` are tested, in windows that open on the
-desktop; nothing is installed.  tmux, screen and zellij are run inside the
-first of kitty, foot, WezTerm, Ghostty and xterm that is there.  Screenshots
-need `import` ( ImageMagick ), `gnome-screenshot` or `grim`.
+The terminals found on the `PATH` are tested; nothing is installed, and
+`--list` prints the apt command for the ones that are missing.  tmux, screen
+and zellij are run inside the first of kitty, foot, WezTerm, Ghostty and
+xterm that is there.
+
+With `--offscreen` each terminal gets an X server that shows nothing, Xvfb or
+Xvnc, whichever is installed, and a session bus of its own; the screenshot,
+taken with `import` ( ImageMagick ), is then of that terminal alone.  Without
+it the terminals open on the desktop, over whatever is there, and the
+screenshot is of the screen: with `gnome-screenshot` or `grim` on Wayland,
+with `import` on X.  A screenshot program that has not finished after 20
+seconds is stopped; `gnome-screenshot` 41 under GNOME Shell 50 is one, and
+the run is then without a screenshot.  A terminal that draws on Wayland only
+( foot ) cannot be run off screen.  Rio, which shows a welcome screen until
+it has a configuration file, is given a configuration folder of its own when
+it has none.  With `--manual`, VS Code and Warp are opened and the command is
+typed by hand; off screen that takes a program that types, such as `xdotool`.
 
 ### macOS
 
@@ -296,11 +310,57 @@ to look for and what to send back, are in
 
 ### What has been run
 
+The rows of the tables are in the order of the protocols, `:kitty`, `:iterm2`,
+`:sixel`, `:fallback`, and by name within a protocol; the multiplexers come
+after the terminals, in the same order.
+
 #### Linux
 
-On Ubuntu 26.04 the package was tried in about 35 terminals, and in tmux,
-screen and zellij, with a headless harness that is not part of the package.
-What those runs turned up, by terminal:
+On Ubuntu 26.04 the script was run with `--offscreen`, once on Xvnc
+( TigerVNC ) and once on Xvfb 21.1.22, and every picture was checked in its
+screenshot.  Each terminal gave the same answer and got the same protocol on
+both.  foot and VS Code are the exceptions, see below the table:
+
+| terminal               | protocol    | how                                              |
+|:-----------------------|:------------|:-------------------------------------------------|
+| Ghostty 1.3.0          | `:kitty`    | answers the kitty query                          |
+| kitty 0.45.0           | `:kitty`    | answers the kitty query                          |
+| Konsole 25.12.3        | `:kitty`    | answers the kitty query, reports sixel as well   |
+| Rio 0.6.0              | `:kitty`    | answers the kitty query, reports sixel as well   |
+| WezTerm 20261223       | `:kitty`    | answers the kitty query                          |
+| Contour 0.8.0          | `:sixel`    | refuses compressed kitty data, reports sixel     |
+| foot 1.25.0            | `:sixel`    | reports sixel                                    |
+| mlterm 3.9.4           | `:sixel`    | reports sixel                                    |
+| xterm 407, `-ti vt340` | `:sixel`    | reports sixel                                    |
+| Alacritty 0.16.1       | `:fallback` | reports no graphics                              |
+| GNOME Terminal 3.58.0  | `:fallback` | reports no graphics                              |
+| Ptyxis 50.1            | `:fallback` | reports no graphics                              |
+| st 0.9.3               | `:fallback` | reports no graphics                              |
+| Terminator 2.1.5       | `:fallback` | reports no graphics                              |
+| urxvt 9.31             | `:fallback` | reports no graphics                              |
+| VS Code 1.147.0        | `:fallback` | reports no graphics                              |
+| Xfce Terminal 1.1.5    | `:fallback` | reports no graphics                              |
+| xterm 407              | `:fallback` | reports no graphics                              |
+| zellij 0.46.2 in kitty | `:kitty`    | passes kitty's answer on                         |
+| screen 4.9.1 in kitty  | `:fallback` | reports no graphics                              |
+| tmux 3.6a in kitty     | `:fallback` | tmux reports sixel, kitty does not draw it       |
+
+foot draws on Wayland only, so the script ran it on the desktop, GNOME Shell
+50 on Wayland, where it took no screenshot: `gnome-screenshot` 41 did not
+return.  For the picture, the command that the script had written for foot
+was run by hand in foot on a GNOME Shell started with `--headless`, with a
+session bus of its own, and that shell's screen was photographed.
+
+VS Code was run on Xvnc only: it had the command typed in its terminal with
+`xdotool`, after its welcome, which offers to sign in, was declined.  Warp
+opened no window on Xvnc and was not run.  Rio and zellij are the builds of
+their GitHub releases, Rio's the one for X; zellij's welcome window, which it
+shows the first time, stayed up beside the picture.  The version of tmux is
+that of Ubuntu's package; `tmux -V` says 3.6.
+
+Before the script could do this, the package was tried there in about 35
+terminals, and in tmux, screen and zellij, with a headless harness that is
+not part of the package.  What those runs turned up, by terminal:
 
 - tmux reports sixel whatever the terminal it is attached to can do, and takes
   the kitty query for a new pane title.
@@ -310,8 +370,7 @@ What those runs turned up, by terminal:
 - Eterm draws neither graphics nor Unicode blocks.
 - Contour refuses compressed kitty data and reports sixel, so it gets `:sixel`.
 
-The other terminals of those runs were not recorded by name.  The script
-itself was run there with kitty, Contour and tmux.
+The other terminals of those runs were not recorded by name.
 
 #### macOS
 
@@ -320,26 +379,26 @@ picture was checked in its screenshot:
 
 | terminal             | protocol    | how                                              |
 |:---------------------|:------------|:-------------------------------------------------|
-| Terminal.app 2.14    | `:fallback` | reports no graphics                              |
-| iTerm2 3.7.11        | `:iterm2`   | named by `TERM_PROGRAM`; draws inline images     |
-| kitty 0.51.1         | `:kitty`    | answers the kitty query                          |
 | Ghostty 1.4.0        | `:kitty`    | answers the kitty query                          |
-| WezTerm 20240203     | `:kitty`    | answers the kitty query                          |
-| Rio 0.6.0            | `:kitty`    | answers the kitty query                          |
+| kitty 0.51.1         | `:kitty`    | answers the kitty query                          |
 | Rex 1.0.2            | `:kitty`    | answers the kitty query                          |
+| Rio 0.6.0            | `:kitty`    | answers the kitty query                          |
+| Warp 0.2026.12.16    | `:kitty`    | answers the kitty query                          |
+| WezTerm 20240203     | `:kitty`    | answers the kitty query                          |
+| iTerm2 3.7.11        | `:iterm2`   | named by `TERM_PROGRAM`; draws inline images     |
 | Contour 0.8.0        | `:sixel`    | refuses compressed kitty data, reports sixel     |
 | Tabby 1.0.238        | `:sixel`    | reports sixel                                    |
-| Warp 0.2026.12.16    | `:kitty`    | answers the kitty query                          |
+| xterm 414, `-ti vt340` | `:sixel`  | reports sixel                                    |
 | Alacritty 0.17.0     | `:fallback` | reports no graphics                              |
 | Hyper 3.4.1          | `:fallback` | reports no graphics                              |
-| Wave 0.14.5          | `:fallback` | reports no graphics                              |
+| Terminal.app 2.14    | `:fallback` | reports no graphics                              |
 | VS Code 1.151.1      | `:fallback` | reports no graphics                              |
+| Wave 0.14.5          | `:fallback` | reports no graphics                              |
 | xterm 414            | `:fallback` | reports no graphics                              |
-| xterm 414, `-ti vt340` | `:sixel`  | reports sixel                                    |
-| tmux 3.8a in kitty   | `:fallback` | tmux reports sixel, kitty does not draw it       |
+| zellij in kitty      | `:kitty`    | passes kitty's answer on                         |
 | screen in kitty      | `:fallback` | reports no graphics                              |
 | screen in Terminal.app | `:fallback` | reports no graphics                            |
-| zellij in kitty      | `:kitty`    | passes kitty's answer on                         |
+| tmux 3.8a in kitty   | `:fallback` | tmux reports sixel, kitty does not draw it       |
 
 Not all of these were started by the script as it stands.  Alacritty was
 installed by hand from its release page, and XQuartz 2.8.8 with its own

@@ -218,6 +218,22 @@ function windows_terminals()
     ]
 end
 
+"""
+How Rio is started on Linux.  Until it has a configuration file Rio shows a
+welcome screen and waits for Enter, which nobody can press on a display that
+shows nothing; so where there is no file it gets a configuration folder of
+its own, with the file that `--write-config` writes, and nothing is written
+where the user's would be.
+"""
+function rio_command(exe, script, env = ENV)
+    home = get(env, "XDG_CONFIG_HOME", "")
+    isempty(home) && (home = joinpath(homedir(), ".config"))
+    isfile(joinpath(home, "rio", "config.toml")) && return `$exe -e $script`
+    own = mktempdir()
+    quiet(`env XDG_CONFIG_HOME=$own $exe --write-config`, 20)
+    return `env XDG_CONFIG_HOME=$own $exe -e $script`
+end
+
 const MULTIPLEXER_HOSTS_LINUX = ["kitty", "foot", "wezterm", "ghostty", "xterm-vt340", "xterm"]
 
 linux_terminals() = [
@@ -225,7 +241,7 @@ linux_terminals() = [
     Terminal(name = "ghostty", executables = ["ghostty"], package = "ghostty", launch = (exe, s) -> `$exe -e $s`),
     Terminal(name = "wezterm", executables = ["wezterm"], launch = (exe, s) -> `$exe start -- $s`),
     Terminal(name = "alacritty", executables = ["alacritty"], package = "alacritty", launch = (exe, s) -> `$exe -e $s`),
-    Terminal(name = "rio", executables = ["rio"], launch = (exe, s) -> `$exe -e $s`),
+    Terminal(name = "rio", executables = ["rio"], launch = rio_command),
     Terminal(name = "contour", executables = ["contour"]),
     Terminal(name = "foot", executables = ["foot"], package = "foot", launch = (exe, s) -> `$exe -e $s`),
     Terminal(name = "konsole", executables = ["konsole"], package = "konsole", launch = (exe, s) -> `$exe -e $s`),
@@ -243,12 +259,12 @@ linux_terminals() = [
     Terminal(name = "xterm-vt340", executables = ["xterm"], package = "xterm", launch = (exe, s) -> `$exe -ti vt340 -e $s`),
     Terminal(name = "urxvt", executables = ["urxvt"], package = "rxvt-unicode", launch = (exe, s) -> `$exe -e $s`),
     Terminal(name = "st", executables = ["st"], package = "stterm", launch = (exe, s) -> `$exe -e $s`),
-    Terminal(name = "xiterm-thai", executables = ["xiterm+thai"], package = "xiterm+thai", launch = (exe, s) -> `$exe -e $s`),
     # a user data folder of its own: VS Code would otherwise hand the window
-    # to the VS Code that is already running, on whichever display that is
+    # to the VS Code that is already running, on whichever display that is.
+    # That makes it a first start, with a welcome that offers to sign in.
     Terminal(name = "vscode", executables = ["code"], manual = true,
-             launch = (exe, s) -> `$exe --new-window --user-data-dir $(mktempdir())`,
-             note = "open its terminal with Ctrl+` and type the command there"),
+             launch = (exe, s) -> `$exe --new-window --disable-extensions --user-data-dir $(mktempdir())`,
+             note = "decline to sign in, open its terminal with Ctrl+` and type the command there"),
     Terminal(name = "warp", executables = ["warp-terminal"], manual = true, launch = (exe, s) -> `$exe`,
              note = "Warp may ask to sign in"),
     Terminal(name = "tmux", executables = ["tmux"], package = "tmux", hosts = MULTIPLEXER_HOSTS_LINUX,
@@ -294,6 +310,19 @@ function executable(t::Terminal)
 end
 
 quiet(command::Cmd) = success(pipeline(ignorestatus(command); stdin = devnull, stdout = devnull, stderr = devnull))
+
+"""
+Run a command without its output and say whether it succeeded within `seconds`;
+one that takes longer is stopped.  gnome-screenshot 41 did not return under
+GNOME Shell 50, whose screenshot service takes calls from the settings daemon
+and the portal only, and the script waited for it without end.
+"""
+function quiet(command::Cmd, seconds::Real)
+    process = run(pipeline(ignorestatus(command); stdin = devnull, stdout = devnull, stderr = devnull); wait = false)
+    timedwait(() -> process_exited(process), seconds) ≡ :ok && return success(process)
+    kill(process)
+    return false
+end
 
 function install_command(package::AbstractString)
     Sys.iswindows() &&
@@ -438,6 +467,11 @@ function display_environment(name)
     environment["DISPLAY"] = name
     delete!(environment, "WAYLAND_DISPLAY")
     environment["XDG_SESSION_TYPE"] = "x11"
+    # GTK finds the Wayland socket of the desktop without WAYLAND_DISPLAY and
+    # would open its windows there ( GNOME Terminal, Xfce Terminal and
+    # Terminator did ), so the toolkits are told to use X
+    environment["GDK_BACKEND"] = "x11"
+    environment["QT_QPA_PLATFORM"] = "xcb"
     return environment
 end
 
@@ -449,6 +483,12 @@ function clean_environment(display::OwnDisplay)
 end
 
 clean_environment(::Nothing) = clean_environment()
+
+# The displays that are up.  A script that is interrupted or told to stop
+# skips its `finally` blocks but runs its exit hooks, and a display left
+# behind keeps its bus and everything that bus started.
+const LIVE_DISPLAYS = OwnDisplay[]
+atexit(() -> foreach(stop_display, copy(LIVE_DISPLAYS)))
 
 "Start a display and a session bus; `nothing` when there is no server to start."
 function start_display(out)
@@ -480,7 +520,9 @@ function start_display(out)
                 bus, address = nothing, ""
             end
         end
-        return OwnDisplay(name, server, bus, address, out)
+        display = OwnDisplay(name, server, bus, address, out)
+        push!(LIVE_DISPLAYS, display)
+        return display
     end
     return nothing
 end
@@ -493,9 +535,10 @@ function stop_display(display::OwnDisplay)
         end
     end
     try
-        wait(display.server)
+        timedwait(() -> process_exited(display.server), 5)
     catch
     end
+    filter!(d -> d ≢ display, LIVE_DISPLAYS)
     # a server that was killed leaves its socket behind, and Xvnc the one it
     # was to be looked at through
     number = display.name[2:end]
@@ -574,7 +617,7 @@ function screenshot(path::AbstractString, before = Dict{Int,Int}(); display = no
             return quiet(`powershell -NoProfile -ExecutionPolicy Bypass -Command $script`)
         else
             for command ∈ linux_screenshot_commands(path, display)
-                Sys.which(first(command.exec)) ≢ nothing && quiet(command) && isfile(path) && return true
+                Sys.which(first(command.exec)) ≢ nothing && quiet(command, 20) && isfile(path) && return true
             end
         end
     catch
