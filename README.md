@@ -310,9 +310,9 @@ to look for and what to send back, are in
 
 ### What has been run
 
-The rows of the tables are in the order of the protocols, `:kitty`, `:iterm2`,
-`:sixel`, `:fallback`, and by name within a protocol; the multiplexers come
-after the terminals, in the same order.
+The terminals in the tables are in the order of the protocols, `:kitty`,
+`:iterm2`, `:sixel`, `:fallback`, and by name within a protocol; the
+multiplexers come after the terminals, by name.
 
 #### Linux
 
@@ -341,9 +341,9 @@ both.  foot and VS Code are the exceptions, see below the table:
 | VS Code 1.147.0        | `:fallback` | reports no graphics                              |
 | Xfce Terminal 1.1.5    | `:fallback` | reports no graphics                              |
 | xterm 407              | `:fallback` | reports no graphics                              |
-| zellij 0.46.2 in kitty | `:kitty`    | passes kitty's answer on                         |
 | screen 4.9.1 in kitty  | `:fallback` | reports no graphics                              |
 | tmux 3.6a in kitty     | `:fallback` | tmux reports sixel, kitty does not draw it       |
+| zellij 0.46.2 in kitty | `:kitty`    | passes kitty's answer on                         |
 
 foot draws on Wayland only, so the script ran it on the desktop, GNOME Shell
 50 on Wayland, where it took no screenshot: `gnome-screenshot` 41 did not
@@ -395,10 +395,10 @@ picture was checked in its screenshot:
 | VS Code 1.151.1      | `:fallback` | reports no graphics                              |
 | Wave 0.14.5          | `:fallback` | reports no graphics                              |
 | xterm 414            | `:fallback` | reports no graphics                              |
-| zellij in kitty      | `:kitty`    | passes kitty's answer on                         |
 | screen in kitty      | `:fallback` | reports no graphics                              |
 | screen in Terminal.app | `:fallback` | reports no graphics                            |
 | tmux 3.8a in kitty   | `:fallback` | tmux reports sixel, kitty does not draw it       |
+| zellij in kitty      | `:kitty`    | passes kitty's answer on                         |
 
 Not all of these were started by the script as it stands.  Alacritty was
 installed by hand from its release page, and XQuartz 2.8.8 with its own
