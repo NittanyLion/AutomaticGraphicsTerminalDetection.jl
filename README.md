@@ -159,6 +159,18 @@ would otherwise push the terminal graphics display down:
   package load, this package puts the terminal graphics display back on top.
   `AGTD.deactivate!()` ends that.
 
+## No window beside the terminal
+
+GR, the default backend of Plots, draws a figure in a window of its own on
+the way to the PNG that is shown in the terminal, so that the figure would
+appear twice.  In a terminal with a graphics protocol ( `:mux`, `:kitty`,
+`:iterm2`, `:sixel` ) this package therefore sets `GKSwstype` to `nul`, which
+tells GR to open no window.  It does so only when neither `GKSwstype` nor
+`GKS_WSTYPE` is set, so set either one ( `GKSwstype=gksqt` is GR's window ) to
+keep the window, and `AGTD.deactivate!()` takes the setting back.  With the
+fallback the variable is left alone and the window opens as well, since the
+Unicode blocks are a rough picture.
+
 ## Limitations
 
 - Asking the terminal is untested on Windows.  Should it misbehave there,
@@ -168,7 +180,7 @@ would otherwise push the terminal graphics display down:
   are lost.
 - The fallback draws every picture that can be shown as a PNG in the terminal,
   also where a plotting package would otherwise open a window.  Set
-  `JULIA_GRAPHICS_TERMINAL=none` to keep the window.
+  `JULIA_GRAPHICS_TERMINAL=none` to have the window only.
 - The drawing itself is done by the packages in the table, with their settings
   and their limits.  SixelTerm, for one, wraps its output in tmux passthrough
   whenever `TERM` starts with `screen` or `tmux`; that is what happens when

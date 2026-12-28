@@ -243,6 +243,33 @@ Base.show(io::IO, ::MIME"image/png", ::Big) =
         @test Base.Multimedia.displays == before
     end
 
+    @testset "no GR window beside the terminal" begin
+        # only with a graphics protocol, and only when the user set nothing
+        for protocol ∈ (:mux, :kitty, :iterm2, :sixel)
+            env = Dict{String,String}()
+            @test A.silence_gr!(protocol, env)
+            @test env == Dict("GKSwstype" => "nul")
+            A.restore_gr!(env)
+            @test isempty(env)
+        end
+        for protocol ∈ (:fallback, :none)
+            env = Dict{String,String}()
+            @test !A.silence_gr!(protocol, env)
+            @test isempty(env)
+        end
+        for variable ∈ ("GKSwstype", "GKS_WSTYPE")
+            env = Dict(variable => "gksqt")
+            @test !A.silence_gr!(:kitty, env)
+            @test env == Dict(variable => "gksqt")
+        end
+        # a value set after activation is not taken away
+        env = Dict{String,String}()
+        A.silence_gr!(:kitty, env)
+        env["GKSwstype"] = "gksqt"
+        A.restore_gr!(env)
+        @test env == Dict("GKSwstype" => "gksqt")
+    end
+
     @testset "fallback display" begin
         before = copy(Base.Multimedia.displays)
         # the fallback is what activation ends up with when asked for it
@@ -309,6 +336,18 @@ Base.show(io::IO, ::MIME"image/png", ::Big) =
         @test_throws MethodError display(d, "just text")
         # inside tmux the raw display replaces SixelTerm's own
         found = A.Detection(:sixel, "tmux", false, true, false, "tmux reports sixel support")
+        withenv("GKSwstype" => nothing, "GKS_WSTYPE" => nothing) do
+            A.activate!(found)
+            @test ENV["GKSwstype"] == "nul"
+            A.deactivate!()
+            @test !haskey(ENV, "GKSwstype")
+        end
+        withenv("GKSwstype" => "gksqt", "GKS_WSTYPE" => nothing) do
+            A.activate!(found)
+            @test ENV["GKSwstype"] == "gksqt"
+            A.deactivate!()
+            @test ENV["GKSwstype"] == "gksqt"
+        end
         A.activate!(found)
         @test Base.Multimedia.displays[end] isa A.RawSixelDisplay
         @test !any(x -> x isa sixelterm.SixelDisplay, Base.Multimedia.displays)

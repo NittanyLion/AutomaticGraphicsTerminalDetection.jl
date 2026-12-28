@@ -217,6 +217,42 @@ loaded and the fallback took over.
 protocol() = ACTIVE_PROTOCOL[]
 
 # ---------------------------------------------------------------------------
+# no window beside the terminal
+
+# GR, the default backend of Plots, draws a figure on its default workstation
+# before it writes the PNG that is shown in the terminal, and where there is a
+# screen that workstation is a window.  With the null workstation there is no
+# window.  The variable is left alone when the user has set it, and in a
+# terminal without a graphics protocol, where the window is the better picture.
+const GR_WORKSTATION_VARIABLE = "GKSwstype"
+const GR_WORKSTATION_VARIABLES = (GR_WORKSTATION_VARIABLE, "GKS_WSTYPE")
+const GR_NULL_WORKSTATION = "nul"
+const GR_SILENCED = Ref(false)
+
+"The protocols that draw the picture itself, not an approximation of it."
+graphics_protocol(protocol::Symbol) = protocol ∈ (:mux, :kitty, :iterm2, :sixel)
+
+"""
+    silence_gr!(protocol, env = ENV) -> Bool
+
+Set `GKSwstype` to `nul` in `env`, so that GR opens no window beside the
+terminal, when `protocol` is a graphics protocol and neither `GKSwstype` nor
+`GKS_WSTYPE` is set.  Returns whether it was set.
+"""
+function silence_gr!(protocol::Symbol, env = ENV)
+    graphics_protocol(protocol) || return false
+    any(name -> haskey(env, name), GR_WORKSTATION_VARIABLES) && return false
+    env[GR_WORKSTATION_VARIABLE] = GR_NULL_WORKSTATION
+    return true
+end
+
+"Undo [`silence_gr!`](@ref), unless the variable was changed since."
+function restore_gr!(env = ENV)
+    get(env, GR_WORKSTATION_VARIABLE, "") == GR_NULL_WORKSTATION && delete!(env, GR_WORKSTATION_VARIABLE)
+    return nothing
+end
+
+# ---------------------------------------------------------------------------
 # staying on top
 
 # Packages such as Plots push a display of their own when loaded, which then
@@ -292,6 +328,10 @@ A terminal that is not a graphics terminal gets the fallback and a warning
 saying so; there is no warning when `JULIA_GRAPHICS_TERMINAL` asks for the
 fallback, and none in a headless session.
 
+In a terminal with a graphics protocol `GKSwstype` is set to `nul`, unless it
+or `GKS_WSTYPE` is set already, so that GR ( the default backend of Plots )
+opens no window beside the terminal; [`deactivate!`](@ref) takes that back.
+
 Call it again to put the display back on top, or after the terminal changed.
 """
 activate!(; env = ENV, kwargs...) = activate!(detect(; env, kwargs...); env)
@@ -313,6 +353,7 @@ function activate!(detection::Detection; env = ENV)
             raise_display!(d)
             ACTIVE_DISPLAY[] = d
             ACTIVE_PROTOCOL[] = protocol
+            GR_SILENCED[] = silence_gr!(protocol)
             install_hooks!()
             return detection
         catch err
@@ -340,6 +381,8 @@ function deactivate!()
         end
         remove_display!(d)
     end
+    GR_SILENCED[] && restore_gr!()
+    GR_SILENCED[] = false
     ACTIVE_DISPLAY[] = nothing
     ACTIVE_PROTOCOL[] = :none
     return nothing
