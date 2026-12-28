@@ -27,7 +27,8 @@ try
         variables = ("TERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "COLORTERM", "LC_TERMINAL", "VTE_VERSION",
                      "KONSOLE_VERSION", "KITTY_WINDOW_ID", "GHOSTTY_RESOURCES_DIR", "TERMINAL_EMULATOR",
                      "WEZTERM_EXECUTABLE", "WT_SESSION", "WT_PROFILE_ID", "ConEmuPID", "ConEmuANSI", "MSYSTEM",
-                     "TMUX", "STY", "ZELLIJ", "ITERM_SESSION_ID", "TERM_SESSION_ID", "ALACRITTY_WINDOW_ID")
+                     "TMUX", "STY", "ZELLIJ", "ITERM_SESSION_ID", "TERM_SESSION_ID", "ALACRITTY_WINDOW_ID", "REX_BLOCK",
+                     "XTERM_VERSION")
         open(joinpath(outdir, name * ".txt"), "w") do io
             println(io, "name=", name)
             println(io, "protocol=", A.protocol())

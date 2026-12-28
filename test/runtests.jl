@@ -91,6 +91,21 @@ Base.show(io::IO, ::MIME"image/png", ::Big) =
         @test id("TERM" => "foot", "KONSOLE_VERSION" => "250400") == "foot"
         @test id("TERM" => "xterm-256color", "KONSOLE_VERSION" => "250400") == "konsole"
         @test id("TERM" => "xterm-256color", "WT_SESSION" => "abc") == "windows-terminal"
+        # as recorded in Rex 1.0.2 and Tabby 1.0.238 on macOS
+        @test id("TERM" => "xterm-256color", "TERM_PROGRAM" => "rex") == "rex"
+        @test id("TERM" => "xterm-256color", "REX_BLOCK" => "block:01a2") == "rex"
+        @test id("TERM" => "xterm-rex", "TERM_PROGRAM" => "Apple_Terminal") == "rex"
+        @test id("TERM" => "xterm-256color", "TERM_PROGRAM" => "Tabby") == "tabby"
+        @test id("TERM" => "xterm-256color", "TERM_PROGRAM" => "Apple_Terminal") == "apple-terminal"
+        # as recorded in Alacritty 0.17.0, Hyper 3.4.1, Warp, Wave 0.14.5 and xterm 414 on macOS
+        @test id("TERM" => "xterm-256color", "ALACRITTY_WINDOW_ID" => "5175788800") == "alacritty"
+        @test id("TERM" => "xterm-256color", "TERM_PROGRAM" => "Hyper") == "hyper"
+        @test id("TERM" => "xterm-256color", "TERM_PROGRAM" => "WarpTerminal") == "warp"
+        @test id("TERM" => "xterm-256color", "TERM_PROGRAM" => "waveterm") == "wave"
+        @test id("TERM" => "xterm", "XTERM_VERSION" => "XTerm(414)") == "xterm"
+        # a terminal started from an xterm inherits XTERM_VERSION, which counts last
+        @test id("TERM" => "xterm-256color", "XTERM_VERSION" => "XTerm(414)", "KITTY_WINDOW_ID" => "1") == "kitty"
+        @test id("TERM" => "xterm-kitty", "XTERM_VERSION" => "XTerm(414)") == "kitty"
         @test id("TERM" => "xterm-256color") == ""
         @test id() == ""
         # TERM beats TERM_PROGRAM, which a terminal started from another inherits
@@ -122,6 +137,12 @@ Base.show(io::IO, ::MIME"image/png", ::Big) =
         @test choice("", answer(kitty = true, sixel = true)) ≡ :kitty
         @test choice("", answer(sixel = true)) ≡ :sixel
         @test choice("", answer()) ≡ :fallback
+        @test choice("rex", silent) ≡ :kitty
+        @test choice("rio", silent) ≡ :kitty
+        @test choice("warp", silent) ≡ :kitty
+        @test choice("tabby", silent) ≡ :sixel
+        @test choice("tabby", answer(sixel = true)) ≡ :sixel
+        @test choice("apple-terminal", answer()) ≡ :fallback
         # the terminal's answer beats what the environment suggests
         @test choice("kitty", answer()) ≡ :fallback
         @test choice("foot", answer()) ≡ :fallback

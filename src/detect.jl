@@ -139,6 +139,7 @@ function terminal_identity(env = ENV; inherited::Bool = true)
     term ∈ ("rio", "xterm-rio") && return "rio"
     term ∈ ("alacritty", "xterm-alacritty") && return "alacritty"
     term == "contour" && return "contour"
+    term == "xterm-rex" && return "rex"
 
     # from here on the variables may have been inherited from another terminal
     (inherited && occursin(GENERIC_TERM, term)) || return ""
@@ -147,23 +148,52 @@ function terminal_identity(env = ENV; inherited::Bool = true)
     program == "rio" && return "rio"
     program == "alacritty" && return "alacritty"
     lowercase(program) == "contour" && return "contour"
+    program == "rex" && return "rex"
+    program == "Tabby" && return "tabby"
+    program == "Hyper" && return "hyper"
+    program == "WarpTerminal" && return "warp"
+    program == "waveterm" && return "wave"
     program == "iTerm.app" && return "iterm2"
     program == "vscode" && return "vscode"
     program == "Apple_Terminal" && return "apple-terminal"
     set("KITTY_WINDOW_ID") && return "kitty"
     set("GHOSTTY_RESOURCES_DIR") && return "ghostty"
+    set("REX_BLOCK") && return "rex"
+    set("ALACRITTY_WINDOW_ID") && return "alacritty"
     lowercase(get(env, "TERMINAL_EMULATOR", "")) == "contour" && return "contour"
     set("KONSOLE_VERSION") && return "konsole"
     set("WT_SESSION") && return "windows-terminal"
+    set("XTERM_VERSION") && return "xterm"
     return ""
 end
 
 # what each known terminal can do when it cannot be asked
-const KITTY_TERMINALS = ("kitty", "ghostty")
+const KITTY_TERMINALS = ("kitty", "ghostty", "rex", "rio", "warp")
 const ITERM2_TERMINALS = ("iterm2", "wezterm")
-const SIXEL_TERMINALS = ("foot", "mlterm", "contour")
+const SIXEL_TERMINALS = ("foot", "mlterm", "contour", "tabby")
 # terminals that draw neither graphics nor the Unicode blocks of the fallback
 const PICTURELESS_TERMINALS = ("eterm",)
+
+"""
+    tmux_program(env = ENV) -> String
+
+The tmux to ask about the session: the one on the `PATH` or, when there is
+none ( tmux started by its full path, as from a Homebrew folder that the
+`PATH` does not have ), the program of the server, whose process id is the
+second field of `TMUX`.
+"""
+function tmux_program(env = ENV)
+    Sys.which("tmux") ≢ nothing && return "tmux"
+    fields = split(get(env, "TMUX", ""), ',')
+    if length(fields) ≥ 2 && tryparse(Int, fields[2]) ≢ nothing && !Sys.iswindows()
+        try
+            path = strip(read(pipeline(`ps -o comm= -p $(fields[2])`; stderr = devnull), String))
+            isabspath(path) && isfile(path) && return String(path)
+        catch
+        end
+    end
+    return "tmux"
+end
 
 """
     tmux_outer_sixel(env = ENV) -> Union{Nothing, Bool}
@@ -176,7 +206,7 @@ shows a placeholder instead of the picture when it cannot.
 function tmux_outer_sixel(env = ENV)
     isempty(get(env, "TMUX", "")) && return nothing
     try
-        command = `tmux display-message -p "#{client_termfeatures}"`
+        command = `$(tmux_program(env)) display-message -p "#{client_termfeatures}"`
         env ≡ ENV || (command = setenv(command, Dict{String,String}(String(k) => String(v) for (k, v) ∈ env)))
         features = strip(read(pipeline(command; stderr = devnull), String))
         isempty(features) && return nothing

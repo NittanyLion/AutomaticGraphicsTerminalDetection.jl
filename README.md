@@ -19,7 +19,7 @@ That line is all there is to it.  It can go in `~/.julia/config/startup.jl`.
 |:------------|:----------------------------------------------------------------------------|:--------------------------------------------------|
 | `:mux`      | [MuxDisplay](https://github.com/goerz/MuxDisplay.jl)                        | a multiplexer pane is designated for graphics     |
 | `:kitty`    | [KittyTerminalImages](https://github.com/simonschoelly/KittyTerminalImages.jl) | the terminal speaks the kitty graphics protocol |
-| `:iterm2`   | [ITerm2Images](https://github.com/eschnett/ITerm2Images.jl)                 | iTerm2, WezTerm                                   |
+| `:iterm2`   | [ITerm2Images](https://github.com/eschnett/ITerm2Images.jl)                 | iTerm2; WezTerm when it cannot be asked           |
 | `:sixel`    | [SixelTerm](https://github.com/eschnett/SixelTerm.jl)                       | the terminal reports sixel support                |
 | `:fallback` | [ImageInTerminal](https://github.com/JuliaImages/ImageInTerminal.jl)        | a terminal with no graphics protocol              |
 | `:none`     | nothing                                                                     | headless                                          |
@@ -236,9 +236,22 @@ julia test/terminals/terminals.jl --install
 Give the terminal that runs the script the Screen Recording permission
 ( System Settings, Privacy & Security ) first, or the screenshots show the
 desktop background only.  Terminal.app, iTerm2, kitty, Ghostty, WezTerm,
-Alacritty, Rio, Contour, Tabby, xterm ( with XQuartz ), tmux, screen and
+Alacritty, Rio, Contour, Tabby, Rex, xterm ( with XQuartz ), tmux, screen and
 zellij are started by the script; Hyper, Warp, Wave and the terminal of
-VS Code need `--manual`.  Ghostty and Tabby may ask whether to run the script.
+VS Code need `--manual`.  Homebrew is also found in `/opt/homebrew`,
+`/usr/local` and `~/homebrew` when it is not on the `PATH`.  Each screenshot
+is of the terminal's own window, wherever it is; a run with `--only` keeps
+the earlier results of the other terminals in the summary.
+
+Some terminals want a click before they cooperate:
+
+- iTerm2 asks whether to run the script, every time: click OK.  Ghostty and
+  Tabby may ask the same.
+- Rex walks through its setup the first time it starts, and Rio shows a
+  welcome screen that hides the picture: finish that and run the terminal
+  again with `--only`.  zellij's welcome window can stay.
+- Homebrew has disabled its Alacritty cask, since the app is not notarized,
+  so `--install` does not get Alacritty.
 
 ### Windows
 
@@ -266,9 +279,46 @@ the script; Hyper, Extraterm, Warp, Wave and the terminal of VS Code need
 
 On Linux ( Ubuntu 26.04 ) the package was tried in about 35 terminals, and in tmux,
 screen and zellij, with a headless harness that is not part of the package;
-the script itself was run there with kitty, Contour and tmux.  The tables for
-macOS and Windows were written from documentation and have not been run on
-either system, and several of the package names in them are unconfirmed.
+the script itself was run there with kitty, Contour and tmux.
+
+On macOS 15.6 ( Apple silicon ) the script was run with `--install`, and every
+picture was checked in its screenshot:
+
+| terminal             | protocol    | how                                              |
+|:---------------------|:------------|:-------------------------------------------------|
+| Terminal.app 2.14    | `:fallback` | reports no graphics                              |
+| iTerm2 3.7.11        | `:iterm2`   | named by `TERM_PROGRAM`; draws inline images     |
+| kitty 0.51.1         | `:kitty`    | answers the kitty query                          |
+| Ghostty 1.4.0        | `:kitty`    | answers the kitty query                          |
+| WezTerm 20240203     | `:kitty`    | answers the kitty query                          |
+| Rio 0.6.0            | `:kitty`    | answers the kitty query                          |
+| Rex 1.0.2            | `:kitty`    | answers the kitty query                          |
+| Contour 0.8.0        | `:sixel`    | refuses compressed kitty data, reports sixel     |
+| Tabby 1.0.238        | `:sixel`    | reports sixel                                    |
+| Warp 0.2026.12.16    | `:kitty`    | answers the kitty query                          |
+| Alacritty 0.17.0     | `:fallback` | reports no graphics                              |
+| Hyper 3.4.1          | `:fallback` | reports no graphics                              |
+| Wave 0.14.5          | `:fallback` | reports no graphics                              |
+| VS Code 1.151.1      | `:fallback` | reports no graphics                              |
+| xterm 414            | `:fallback` | reports no graphics                              |
+| xterm 414, `-ti vt340` | `:sixel`  | reports sixel                                    |
+| tmux 3.8a in kitty   | `:fallback` | tmux reports sixel, kitty does not draw it       |
+| screen in kitty      | `:fallback` | reports no graphics                              |
+| screen in Terminal.app | `:fallback` | reports no graphics                            |
+| zellij in kitty      | `:kitty`    | passes kitty's answer on                         |
+
+Not all of these were started by the script as it stands.  Alacritty was
+installed by hand from its release page, and XQuartz 2.8.8 with its own
+installer; until the next login after that, xterm is found only with
+`/opt/X11/bin` on the `PATH`, XQuartz running and `DISPLAY=:0`.  Hyper, Warp
+and Wave were pointed at the test command through their own settings ( the
+shell of Hyper and of Wave, a launch configuration of Warp ) rather than by
+typing, VS Code had the command typed in its terminal, and screen in
+Terminal.app was started by hand, since the script runs screen in kitty when
+kitty is there.  iTerm2 and Tabby open the windows or tabs of their last run
+again, and the screenshot may then be of one of those: quit iTerm2 first, and
+close Tabby's tabs.  The table for Windows was written from documentation and
+has not been run, and several of the package names in it are unconfirmed.
 
 ## Disclaimer
 

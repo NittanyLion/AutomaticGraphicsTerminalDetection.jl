@@ -22,9 +22,10 @@
 # black and cyan quadrants with a white cross: sharp for kitty, iterm2 and
 # sixel, made of character cells for the fallback.
 #
-# The macOS and Windows tables below were written from documentation and have
-# not been run on either system: a terminal that fails to install or to start
-# is reported in the summary and the run goes on.  For a terminal that this
+# The macOS table has been run ( see the README for what came of it ); the
+# Windows table was written from documentation and has not been run.  A
+# terminal that fails to install or to start is reported in the summary and
+# the run goes on.  For a terminal that this
 # script cannot start, run child.jl by hand in it; the command is printed with
 # --list.
 
@@ -43,7 +44,7 @@ const INHERITED = ("KITTY_WINDOW_ID", "KITTY_PID", "KITTY_INSTALLATION_DIR", "KI
                    "STY", "ZELLIJ", "ZELLIJ_SESSION_NAME", "ZELLIJ_PANE_ID", "VTE_VERSION", "COLORTERM",
                    "LC_TERMINAL", "LC_TERMINAL_VERSION", "ITERM_SESSION_ID", "ITERM_PROFILE", "TERM_SESSION_ID",
                    "WEZTERM_EXECUTABLE", "WEZTERM_PANE", "WEZTERM_UNIX_SOCKET", "ALACRITTY_WINDOW_ID",
-                   "ALACRITTY_SOCKET", "ALACRITTY_LOG", "ConEmuPID", "ConEmuANSI", "ConEmuHWND", "TERMINFO",
+                   "ALACRITTY_SOCKET", "ALACRITTY_LOG", "REX_BLOCK", "REX_SERVER", "REX_APP", "REX_BIN_DIR", "ConEmuPID", "ConEmuANSI", "ConEmuHWND", "TERMINFO",
                    "WINDOWID", "JULIA_GRAPHICS_TERMINAL", "JULIA_GRAPHICS_TERMINAL_PANE")
 
 """
@@ -79,6 +80,27 @@ end
 app(name) = "/Applications/$name.app"
 inapp(name, binary) = "/Applications/$name.app/Contents/MacOS/$binary"
 
+# Rex is an app in front of a server that runs the sessions; its command line
+# program, inside the app, talks to the server.  Open the app, wait for it to
+# connect to the server, and run the script in a new pane of the session
+# that the app shows.  ( Telling the app to show another session takes its
+# Remote Control setting, which is off unless the user turns it on. )
+const REX = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
+const REX_LAUNCH = raw"""
+    rex=$1; script=$2
+    open -a Rex
+    session=; tries=0
+    while [ -z "$session" ] && [ $tries -lt 60 ]; do
+        sleep 1; tries=$((tries + 1))
+        session=$("$rex" client ls --json 2> /dev/null |
+                  awk '/"kind": "app"/ { app = 1 } app && /"session:/ { gsub(/[", ]/, ""); print; exit }')
+    done
+    if [ -n "$session" ]; then
+        exec "$rex" run -s "$session" --split=below --ratio 70 --label agtd --shell=none -- "$script"
+    fi
+    exec "$rex" new agtd --shell=none -- "$script"
+    """
+
 const MULTIPLEXER_HOSTS_MACOS = ["kitty", "wezterm", "ghostty", "iterm2", "alacritty", "terminal"]
 
 macos_terminals() = [
@@ -86,7 +108,8 @@ macos_terminals() = [
              launch = (exe, s) -> `open -a Terminal $s`,
              note = "the window stays open after the test"),
     Terminal(name = "iterm2", executables = [app("iTerm")], package = "iterm2",
-             launch = (exe, s) -> `open -a iTerm $s`),
+             launch = (exe, s) -> `open -a iTerm $s`,
+             note = "iTerm2 asks whether to run the script: click OK"),
     Terminal(name = "kitty", executables = [inapp("kitty", "kitty"), "kitty"], package = "kitty"),
     Terminal(name = "ghostty", executables = [app("Ghostty")], package = "ghostty",
              launch = (exe, s) -> `open -na Ghostty --args -e $s`,
@@ -94,13 +117,19 @@ macos_terminals() = [
     Terminal(name = "wezterm", executables = [inapp("WezTerm", "wezterm"), "wezterm"], package = "wezterm",
              launch = (exe, s) -> `$exe start -- $s`),
     Terminal(name = "alacritty", executables = [inapp("Alacritty", "alacritty"), "alacritty"], package = "alacritty",
-             launch = (exe, s) -> `$exe -e $s`),
+             launch = (exe, s) -> `$exe -e $s`,
+             note = "Homebrew has disabled the cask ( the app is not notarized ): install it by hand"),
     Terminal(name = "rio", executables = [inapp("Rio", "rio"), "rio"], package = "rio",
-             launch = (exe, s) -> `$exe -e $s`),
+             launch = (exe, s) -> `$exe -e $s`,
+             note = "Rio shows a welcome screen the first time it starts: press Enter and run it again"),
     Terminal(name = "contour", executables = [inapp("contour", "contour"), "contour"], package = "contour"),
     Terminal(name = "tabby", executables = [inapp("Tabby", "Tabby")], package = "tabby",
              launch = (exe, s) -> `$exe run $s`,
              note = "Tabby asks whether to run the script: click Run"),
+    Terminal(name = "rex", executables = [REX], package = "rex-app",
+             launch = (exe, s) -> `sh -c $REX_LAUNCH rex $exe $s`,
+             cleanup = exe -> `$exe kill agtd`,   # the session, when there was no window to run in
+             note = "Rex walks through its setup the first time it starts: finish that and run it again"),
     Terminal(name = "xterm", executables = ["xterm"], launch = (exe, s) -> `$exe -e $s`,
              note = "needs XQuartz"),
     Terminal(name = "xterm-vt340", executables = ["xterm"], launch = (exe, s) -> `$exe -ti vt340 -e $s`,
@@ -199,12 +228,27 @@ terminals() = Sys.isapple() ? macos_terminals() : Sys.iswindows() ? windows_term
 # ---------------------------------------------------------------------------
 # finding and installing
 
+# Homebrew is not always on the PATH: a script started from a desktop session
+# does not read the shell's startup files.  ~/homebrew is where a copy that was
+# installed without administrator rights usually lives.
+const BREW_FOLDERS = ["/opt/homebrew/bin", "/usr/local/bin", joinpath(homedir(), "homebrew", "bin")]
+
+"A program by name: on the `PATH` or, on macOS, where Homebrew puts programs; `nothing` when not found."
+function program(name::AbstractString)
+    found = Sys.which(name)
+    (found ≢ nothing || !Sys.isapple()) && return found
+    for folder ∈ BREW_FOLDERS
+        isfile(joinpath(folder, name)) && return joinpath(folder, name)
+    end
+    return nothing
+end
+
 "The first of the terminal's executables that exists, or `nothing`."
 function executable(t::Terminal)
     for candidate ∈ t.executables
         isempty(candidate) && continue
         ispath(candidate) && return candidate
-        found = Sys.which(candidate)
+        found = program(candidate)
         found ≢ nothing && return found
     end
     return nothing
@@ -216,21 +260,28 @@ function install_command(package::AbstractString)
     Sys.iswindows() &&
         return `winget install -e --id $package --accept-source-agreements --accept-package-agreements`
     Sys.isapple() || return nothing
-    startswith(package, "formula:") && return `brew install $(package[9:end])`
-    return `brew install --cask $package`
+    brew = program("brew")
+    brew ≡ nothing && return nothing
+    startswith(package, "formula:") && return `$brew install $(package[9:end])`
+    return `$brew install --cask $package`
 end
 
 function uninstall_command(package::AbstractString)
     Sys.iswindows() && return `winget uninstall -e --id $package`
     Sys.isapple() || return nothing
-    startswith(package, "formula:") && return `brew uninstall $(package[9:end])`
-    return `brew uninstall --cask $package`
+    brew = program("brew")
+    brew ≡ nothing && return nothing
+    startswith(package, "formula:") && return `$brew uninstall $(package[9:end])`
+    return `$brew uninstall --cask $package`
 end
 
 "Install the terminal's package; says whether the terminal is there afterward."
 function install!(t::Terminal, out::AbstractString)
     command = isempty(t.package) ? nothing : install_command(t.package)
-    command ≡ nothing && return false
+    if command ≡ nothing
+        Sys.isapple() && !isempty(t.package) && println("  Homebrew is not installed, see https://brew.sh")
+        return false
+    end
     println("  installing ", t.package, " ...")
     log = joinpath(out, t.name * ".install.log")
     try
@@ -310,9 +361,44 @@ end
 # ---------------------------------------------------------------------------
 # screenshots
 
-function screenshot(path::AbstractString)
+# On macOS a window is photographed by its number, which also works when the
+# window is on another Space than the one in view ( a terminal started from a
+# full screen terminal may be ) or behind other windows.  The windows are
+# listed through JavaScript for Automation, which comes with the system.
+const WINDOWS_JXA = """
+    ObjC.import('CoreGraphics')
+    const list = ObjC.deepUnwrap(ObjC.castRefToObject(\$.CGWindowListCopyWindowInfo(0, 0)))
+    list.filter(w => w.kCGWindowLayer === 0)
+        .map(w => w.kCGWindowNumber + ' ' + Math.round(w.kCGWindowBounds.Width * w.kCGWindowBounds.Height)).join('\\n')
+    """
+
+"The windows on the desktop: window number => area in points.  Empty outside macOS and on failure."
+function windows()
+    found = Dict{Int,Int}()
+    Sys.isapple() || return found
+    try
+        for line ∈ eachline(pipeline(`osascript -l JavaScript -e $WINDOWS_JXA`; stderr = devnull))
+            parts = split(line)
+            length(parts) == 2 && (found[parse(Int, parts[1])] = parse(Int, parts[2]))
+        end
+    catch
+    end
+    return found
+end
+
+"""
+Take a screenshot.  On macOS, with `before` the windows that were there before
+the terminal was started, the largest window that has appeared since is
+photographed; without one, the screen.
+"""
+function screenshot(path::AbstractString, before = Dict{Int,Int}())
     try
         if Sys.isapple()
+            new = filter(w -> !haskey(before, first(w)) && last(w) > 40_000, windows())
+            if !isempty(before) && !isempty(new)
+                number = first(argmax(last, new))
+                quiet(`screencapture -x -o -l $number $path`) && isfile(path) && return true
+            end
             return quiet(`screencapture -x $path`)
         elseif Sys.iswindows()
             script = """
@@ -381,6 +467,7 @@ function run_terminal(name, host::Terminal, hostexe, script, out; manual = false
         rm(joinpath(out, name * extension); force = true)
     end
     isempty(note) || println("  note: ", note)
+    before = windows()
     process = nothing
     try
         command = host.launch(hostexe, manual ? "" : script)
@@ -398,7 +485,7 @@ function run_terminal(name, host::Terminal, hostexe, script, out; manual = false
     shot = false
     if drawn
         sleep(1.5)
-        shot = screenshot(joinpath(out, name * ".png"))
+        shot = screenshot(joinpath(out, name * ".png"), before)
         wait_for(joinpath(out, name * ".done"), 30)
     end
     try
@@ -408,6 +495,15 @@ function run_terminal(name, host::Terminal, hostexe, script, out; manual = false
     fields = read_fields(joinpath(out, name * ".txt"))
     status = !drawn ? "no result" : haskey(fields, "error") ? "error" : "ran"
     return Outcome(name, status, fields, shot)
+end
+
+function cleanup(t::Terminal, exe)
+    t.cleanup ≡ nothing && return nothing
+    try
+        quiet(t.cleanup(exe))
+    catch
+    end
+    return nothing
 end
 
 function test_terminal(t::Terminal, all::Vector{Terminal}, out, environment; install, manual)
@@ -420,7 +516,9 @@ function test_terminal(t::Terminal, all::Vector{Terminal}, out, environment; ins
 
     if isempty(t.hosts)
         script = child_script(out, environment, t.name)
-        return [run_terminal(t.name, t, exe, script, out; manual = t.manual, note = t.note)]
+        outcome = run_terminal(t.name, t, exe, script, out; manual = t.manual, note = t.note)
+        cleanup(t, exe)
+        return [outcome]
     end
     # a multiplexer: run it in the first host terminal that is installed
     for hostname ∈ t.hosts
@@ -433,12 +531,7 @@ function test_terminal(t::Terminal, all::Vector{Terminal}, out, environment; ins
         inner = child_script(out, environment, name)
         outer = shell_script(joinpath(out, name * ".outer.command"), t.inside(exe, inner))
         outcome = run_terminal(name, host, hostexe, outer, out; note = t.note)
-        if t.cleanup ≢ nothing
-            try
-                quiet(t.cleanup(exe))
-            catch
-            end
-        end
+        cleanup(t, exe)
         return [outcome]
     end
     return [Outcome(t.name, "no terminal to run it in")]
@@ -447,7 +540,27 @@ end
 # ---------------------------------------------------------------------------
 # reporting
 
+"""
+What earlier runs left in the results folder for terminals that this run did
+not start, so that the summary of a run with `--only` covers them too.
+"""
+function earlier_outcomes(out, outcomes)
+    fresh = Set(o.name for o ∈ outcomes if !isempty(o.fields))
+    found = Outcome[]
+    for file ∈ sort(readdir(out))
+        name, extension = splitext(file)
+        (extension == ".txt" && name ∉ fresh) || continue
+        fields = read_fields(joinpath(out, file))
+        get(fields, "name", "") == name || continue
+        push!(found, Outcome(name, haskey(fields, "error") ? "error, earlier run" : "ran earlier", fields,
+                             isfile(joinpath(out, name * ".png"))))
+    end
+    return found
+end
+
 function write_summary(out, outcomes)
+    earlier = earlier_outcomes(out, outcomes)
+    outcomes = [filter(o -> !any(e -> e.name == o.name, earlier), outcomes); earlier]
     path = joinpath(out, "summary.md")
     open(path, "w") do io
         println(io, "# Terminal tests, ", Sys.KERNEL, " ", Sys.ARCH, ", Julia ", VERSION, "\n")
