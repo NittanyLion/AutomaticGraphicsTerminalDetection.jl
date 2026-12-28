@@ -338,4 +338,4 @@ has not been run, and several of the package names in it are unconfirmed.
 
 ## Disclaimer
 
-The code for this package was written by Claude.
+The bulk of the code for this package was written by Claude.
