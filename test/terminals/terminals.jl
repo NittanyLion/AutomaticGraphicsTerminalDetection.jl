@@ -10,11 +10,14 @@
 #     julia test/terminals/terminals.jl --list           # what would be run, and how
 #     julia test/terminals/terminals.jl --uninstall      # remove what --install installed
 #     julia test/terminals/terminals.jl --out <folder>   # results folder, default ~/agtd-terminals
+#     julia test/terminals/terminals.jl --offscreen      # Linux: on a display of their own, not the desktop
 #
 # Needed beforehand: Julia; for --install Homebrew on macOS ( https://brew.sh )
 # and winget on Windows.  On macOS the terminal that this script runs in needs
 # the Screen Recording permission ( System Settings, Privacy & Security ), or
-# the screenshots show the desktop background only.
+# the screenshots show the desktop background only.  On Linux nothing is
+# installed: --list prints the apt command for what is missing.  --offscreen
+# needs Xvfb or Xvnc, and ImageMagick's import for the screenshots.
 #
 # Results, in the results folder: summary.md, one <name>.txt per terminal with
 # what was detected and the terminal's raw answer, and one <name>.png
@@ -54,7 +57,9 @@ One terminal to test.
 - `executables`: program names or full paths; the first one found is used
 - `launch`: `(executable, script) -> Cmd` that starts the terminal running `script`
 - `package`: how `--install` gets it: a Homebrew cask, `formula:<name>` for a
-  Homebrew formula, a winget id on Windows; empty when there is nothing to install
+  Homebrew formula, a winget id on Windows; empty when there is nothing to install.
+  On Linux the name of the Debian and Ubuntu package, which `--list` puts in
+  the apt command for what is missing; `--install` installs nothing there
 - `manual`: the terminal cannot be told to run a command; with `--manual` it is
   opened ( `launch` gets an empty script ) and the command is typed by hand
 - `hosts`, `inside`: for a multiplexer, the terminals to run it in ( first one
@@ -216,25 +221,40 @@ end
 const MULTIPLEXER_HOSTS_LINUX = ["kitty", "foot", "wezterm", "ghostty", "xterm-vt340", "xterm"]
 
 linux_terminals() = [
-    Terminal(name = "kitty", executables = ["kitty"]),
-    Terminal(name = "ghostty", executables = ["ghostty"], launch = (exe, s) -> `$exe -e $s`),
+    Terminal(name = "kitty", executables = ["kitty"], package = "kitty"),
+    Terminal(name = "ghostty", executables = ["ghostty"], package = "ghostty", launch = (exe, s) -> `$exe -e $s`),
     Terminal(name = "wezterm", executables = ["wezterm"], launch = (exe, s) -> `$exe start -- $s`),
-    Terminal(name = "alacritty", executables = ["alacritty"], launch = (exe, s) -> `$exe -e $s`),
+    Terminal(name = "alacritty", executables = ["alacritty"], package = "alacritty", launch = (exe, s) -> `$exe -e $s`),
     Terminal(name = "rio", executables = ["rio"], launch = (exe, s) -> `$exe -e $s`),
     Terminal(name = "contour", executables = ["contour"]),
-    Terminal(name = "foot", executables = ["foot"], launch = (exe, s) -> `$exe -e $s`),
-    Terminal(name = "konsole", executables = ["konsole"], launch = (exe, s) -> `$exe -e $s`),
-    Terminal(name = "ptyxis", executables = ["ptyxis"], launch = (exe, s) -> `$exe -s -x $s`),
-    Terminal(name = "xfce4-terminal", executables = ["xfce4-terminal"], launch = (exe, s) -> `$exe -x $s`),
-    Terminal(name = "mlterm", executables = ["mlterm"], launch = (exe, s) -> `$exe -e $s`),
-    Terminal(name = "xterm", executables = ["xterm"], launch = (exe, s) -> `$exe -e $s`),
-    Terminal(name = "xterm-vt340", executables = ["xterm"], launch = (exe, s) -> `$exe -ti vt340 -e $s`),
-    Terminal(name = "urxvt", executables = ["urxvt"], launch = (exe, s) -> `$exe -e $s`),
-    Terminal(name = "st", executables = ["st"], launch = (exe, s) -> `$exe -e $s`),
-    Terminal(name = "tmux", executables = ["tmux"], hosts = MULTIPLEXER_HOSTS_LINUX,
+    Terminal(name = "foot", executables = ["foot"], package = "foot", launch = (exe, s) -> `$exe -e $s`),
+    Terminal(name = "konsole", executables = ["konsole"], package = "konsole", launch = (exe, s) -> `$exe -e $s`),
+    Terminal(name = "ptyxis", executables = ["ptyxis"], package = "ptyxis", launch = (exe, s) -> `$exe -s -x $s`),
+    # --wait keeps gnome-terminal there until the window closes; the window
+    # itself belongs to a server that is started through the session bus
+    Terminal(name = "gnome-terminal", executables = ["gnome-terminal"], package = "gnome-terminal",
+             launch = (exe, s) -> `$exe --wait -- $s`),
+    Terminal(name = "xfce4-terminal", executables = ["xfce4-terminal"], package = "xfce4-terminal",
+             launch = (exe, s) -> `$exe --disable-server -x $s`),
+    Terminal(name = "terminator", executables = ["terminator"], package = "terminator",
+             launch = (exe, s) -> `$exe -u -x $s`),
+    Terminal(name = "mlterm", executables = ["mlterm"], package = "mlterm", launch = (exe, s) -> `$exe -e $s`),
+    Terminal(name = "xterm", executables = ["xterm"], package = "xterm", launch = (exe, s) -> `$exe -e $s`),
+    Terminal(name = "xterm-vt340", executables = ["xterm"], package = "xterm", launch = (exe, s) -> `$exe -ti vt340 -e $s`),
+    Terminal(name = "urxvt", executables = ["urxvt"], package = "rxvt-unicode", launch = (exe, s) -> `$exe -e $s`),
+    Terminal(name = "st", executables = ["st"], package = "stterm", launch = (exe, s) -> `$exe -e $s`),
+    Terminal(name = "xiterm-thai", executables = ["xiterm+thai"], package = "xiterm+thai", launch = (exe, s) -> `$exe -e $s`),
+    # a user data folder of its own: VS Code would otherwise hand the window
+    # to the VS Code that is already running, on whichever display that is
+    Terminal(name = "vscode", executables = ["code"], manual = true,
+             launch = (exe, s) -> `$exe --new-window --user-data-dir $(mktempdir())`,
+             note = "open its terminal with Ctrl+` and type the command there"),
+    Terminal(name = "warp", executables = ["warp-terminal"], manual = true, launch = (exe, s) -> `$exe`,
+             note = "Warp may ask to sign in"),
+    Terminal(name = "tmux", executables = ["tmux"], package = "tmux", hosts = MULTIPLEXER_HOSTS_LINUX,
              inside = (exe, s) -> "exec '$exe' -L agtd new-session '$s'",
              cleanup = exe -> `$exe -L agtd kill-server`),
-    Terminal(name = "screen", executables = ["screen"], hosts = MULTIPLEXER_HOSTS_LINUX,
+    Terminal(name = "screen", executables = ["screen"], package = "screen", hosts = MULTIPLEXER_HOSTS_LINUX,
              inside = (exe, s) -> "exec '$exe' -S agtd '$s'"),
     Terminal(name = "zellij", executables = ["zellij"], hosts = MULTIPLEXER_HOSTS_LINUX,
              inside = (exe, s) -> "SHELL='$s' exec '$exe' -s agtd-$(getpid())",
@@ -378,6 +398,116 @@ function clean_environment()
 end
 
 # ---------------------------------------------------------------------------
+# a display of its own ( Linux, --offscreen )
+
+# On the desktop every terminal opens a window over whatever is being worked
+# on there, a terminal that keeps one process for all its windows ( GNOME
+# Terminal ) opens the window from that process, with that process's
+# environment, and on Wayland the screenshot is of the whole screen.  With
+# --offscreen each terminal gets an X server that shows nothing, started for
+# that terminal and stopped after it, and a session bus of its own, so that
+# nothing of the desktop session is involved and the screenshot holds that
+# terminal and nothing else.  A terminal that draws on Wayland only cannot be
+# run that way.
+
+"An X server that shows nothing on the desktop, and a session bus, for one terminal."
+struct OwnDisplay
+    name::String                          # the value of DISPLAY, ":90" for one
+    server::Base.Process
+    bus::Union{Nothing,Base.Process}
+    address::String                       # of the session bus; empty without one
+    folder::String                        # where the server keeps its socket
+end
+
+"The command that starts an X server without a window as display `number`, or `nothing`."
+function display_server(number, folder)
+    found = Sys.which("Xvfb")
+    found ≢ nothing && return `$found :$number -screen 0 1280x800x24 -nolisten tcp`
+    found = Sys.which("Xvnc")
+    # Xvnc wants somewhere to be looked at from: a socket in the results folder
+    # rather than a port
+    found ≢ nothing &&
+        return `$found :$number -geometry 1280x800 -depth 24 -SecurityTypes None -rfbport -1
+                -rfbunixpath $(joinpath(folder, "display-$number.socket")) -nolisten tcp`
+    return nothing
+end
+
+"The environment of a terminal on the display `name`, before its session bus is known."
+function display_environment(name)
+    environment = clean_environment()
+    environment["DISPLAY"] = name
+    delete!(environment, "WAYLAND_DISPLAY")
+    environment["XDG_SESSION_TYPE"] = "x11"
+    return environment
+end
+
+"The environment of a terminal on its own display, or on the desktop for `nothing`."
+function clean_environment(display::OwnDisplay)
+    environment = display_environment(display.name)
+    isempty(display.address) || (environment["DBUS_SESSION_BUS_ADDRESS"] = display.address)
+    return environment
+end
+
+clean_environment(::Nothing) = clean_environment()
+
+"Start a display and a session bus; `nothing` when there is no server to start."
+function start_display(out)
+    for number ∈ 90:109
+        socket = "/tmp/.X11-unix/X$number"
+        (ispath(socket) || ispath("/tmp/.X$number-lock")) && continue
+        command = display_server(number, out)
+        command ≡ nothing && return nothing
+        server = run(pipeline(command; stdin = devnull, stdout = devnull, stderr = devnull); wait = false)
+        deadline = time() + 10
+        while !ispath(socket) && process_running(server) && time() < deadline
+            sleep(0.1)
+        end
+        if !(ispath(socket) && process_running(server))
+            process_running(server) && kill(server)
+            continue
+        end
+        name = ":$number"
+        bus, address = nothing, ""
+        daemon = Sys.which("dbus-daemon")
+        if daemon ≢ nothing
+            try
+                # what the bus starts ( the server of GNOME Terminal, for one )
+                # gets the environment of the bus
+                bus = open(pipeline(setenv(`$daemon --session --nofork --print-address`, display_environment(name));
+                                    stderr = devnull))
+                address = readline(bus)
+            catch
+                bus, address = nothing, ""
+            end
+        end
+        return OwnDisplay(name, server, bus, address, out)
+    end
+    return nothing
+end
+
+function stop_display(display::OwnDisplay)
+    for process ∈ (display.bus, display.server)
+        try
+            process ≢ nothing && process_running(process) && kill(process)
+        catch
+        end
+    end
+    try
+        wait(display.server)
+    catch
+    end
+    # a server that was killed leaves its socket behind, and Xvnc the one it
+    # was to be looked at through
+    number = display.name[2:end]
+    for leftover ∈ ("/tmp/.X11-unix/X$number", "/tmp/.X$number-lock", joinpath(display.folder, "display-$number.socket"))
+        rm(leftover; force = true)
+    end
+    return nothing
+end
+
+stop_display(::Nothing) = nothing
+
+# ---------------------------------------------------------------------------
 # screenshots
 
 # On macOS a window is photographed by its number, which also works when the
@@ -406,11 +536,24 @@ function windows()
 end
 
 """
+The programs that can photograph the screen on Linux, in the order to try them
+in.  On Wayland the root window of X, which `import` photographs, shows the X
+programs only, so the tools of the desktop come first there.  A display of the
+script's own ( `--offscreen` ) is an X server.
+"""
+function linux_screenshot_commands(path, display)
+    display ≢ nothing && return [`import -display $(display.name) -window root $path`]
+    root, gnome, grim = `import -window root $path`, `gnome-screenshot -f $path`, `grim $path`
+    return isempty(get(ENV, "WAYLAND_DISPLAY", "")) ? [root, gnome, grim] : [gnome, grim, root]
+end
+
+"""
 Take a screenshot.  On macOS, with `before` the windows that were there before
 the terminal was started, the largest window that has appeared since is
-photographed; without one, the screen.
+photographed; without one, the screen.  On Linux `display` is the terminal's
+own display, or `nothing` for the desktop.
 """
-function screenshot(path::AbstractString, before = Dict{Int,Int}())
+function screenshot(path::AbstractString, before = Dict{Int,Int}(); display = nothing)
     try
         if Sys.isapple()
             new = filter(w -> !haskey(before, first(w)) && last(w) > 40_000, windows())
@@ -430,9 +573,9 @@ function screenshot(path::AbstractString, before = Dict{Int,Int}())
                 """
             return quiet(`powershell -NoProfile -ExecutionPolicy Bypass -Command $script`)
         else
-            Sys.which("import") ≢ nothing && return quiet(`import -window root $path`)
-            Sys.which("gnome-screenshot") ≢ nothing && return quiet(`gnome-screenshot -f $path`)
-            Sys.which("grim") ≢ nothing && return quiet(`grim $path`)
+            for command ∈ linux_screenshot_commands(path, display)
+                Sys.which(first(command.exec)) ≢ nothing && quiet(command) && isfile(path) && return true
+            end
         end
     catch
     end
@@ -481,35 +624,42 @@ end
 Start `host` ( the terminal itself, or the terminal a multiplexer runs in )
 with `script`, wait for the picture, take the screenshot, clean up.
 """
-function run_terminal(name, host::Terminal, hostexe, script, out; manual = false, wait = 120, note = "")
+function run_terminal(name, host::Terminal, hostexe, script, out; manual = false, wait = 120, note = "", offscreen = false)
     for extension ∈ (".txt", ".drawn", ".done", ".png", ".err")
         rm(joinpath(out, name * extension); force = true)
     end
     isempty(note) || println("  note: ", note)
+    display = offscreen ? start_display(out) : nothing
+    offscreen && display ≡ nothing && return Outcome(name, "no display: --offscreen needs Xvfb or Xvnc")
     before = windows()
     process = nothing
+    drawn = shot = false
     try
-        command = host.launch(hostexe, manual ? "" : script)
-        log = joinpath(out, name * ".log")
-        process = run(pipeline(setenv(command, clean_environment()); stdin = devnull, stdout = log, stderr = log); wait = false)
-    catch err
-        return Outcome(name, "could not start: " * sprint(showerror, err))
-    end
-    if manual
-        println("  In the window that opened, type this and press Enter ( 5 minutes ):")
-        println("      ", script)
-        wait = 300
-    end
-    drawn = wait_for(joinpath(out, name * ".drawn"), wait)
-    shot = false
-    if drawn
-        sleep(1.5)
-        shot = screenshot(joinpath(out, name * ".png"), before)
-        wait_for(joinpath(out, name * ".done"), 30)
-    end
-    try
-        process ≢ nothing && process_running(process) && kill(process)
-    catch
+        try
+            command = host.launch(hostexe, manual ? "" : script)
+            log = joinpath(out, name * ".log")
+            process = run(pipeline(setenv(command, clean_environment(display)); stdin = devnull, stdout = log, stderr = log); wait = false)
+        catch err
+            return Outcome(name, "could not start: " * sprint(showerror, err))
+        end
+        if manual
+            println("  In the window that opened, type this and press Enter ( 5 minutes ):")
+            println("      ", script)
+            display ≢ nothing && println("  The window is on the display ", display.name, ", which shows nothing on the desktop.")
+            wait = 300
+        end
+        drawn = wait_for(joinpath(out, name * ".drawn"), wait)
+        if drawn
+            sleep(1.5)
+            shot = screenshot(joinpath(out, name * ".png"), before; display)
+            wait_for(joinpath(out, name * ".done"), 30)
+        end
+        try
+            process ≢ nothing && process_running(process) && kill(process)
+        catch
+        end
+    finally
+        stop_display(display)
     end
     fields = read_fields(joinpath(out, name * ".txt"))
     status = !drawn ? "no result" : haskey(fields, "error") ? "error" : "ran"
@@ -525,7 +675,7 @@ function cleanup(t::Terminal, exe)
     return nothing
 end
 
-function test_terminal(t::Terminal, all::Vector{Terminal}, out, environment; install, manual)
+function test_terminal(t::Terminal, all::Vector{Terminal}, out, environment; install, manual, offscreen = false)
     exe = executable(t)
     if exe ≡ nothing && install
         install!(t, out) && (exe = executable(t))
@@ -535,7 +685,7 @@ function test_terminal(t::Terminal, all::Vector{Terminal}, out, environment; ins
 
     if isempty(t.hosts)
         script = child_script(out, environment, t.name)
-        outcome = run_terminal(t.name, t, exe, script, out; manual = t.manual, note = t.note)
+        outcome = run_terminal(t.name, t, exe, script, out; manual = t.manual, note = t.note, offscreen)
         cleanup(t, exe)
         return [outcome]
     end
@@ -549,7 +699,7 @@ function test_terminal(t::Terminal, all::Vector{Terminal}, out, environment; ins
         name = t.name * "-in-" * host.name
         inner = child_script(out, environment, name)
         outer = shell_script(joinpath(out, name * ".outer.command"), t.inside(exe, inner))
-        outcome = run_terminal(name, host, hostexe, outer, out; note = t.note)
+        outcome = run_terminal(name, host, hostexe, outer, out; note = t.note, offscreen)
         cleanup(t, exe)
         return [outcome]
     end
@@ -607,6 +757,11 @@ function list(all, out, environment)
                 isempty(t.package) ? "" : "   [ package " * t.package * " ]",
                 t.manual ? "   [ manual ]" : "", isempty(t.note) ? "" : "   " * t.note)
     end
+    if Sys.islinux()
+        missing_packages = unique(t.package for t ∈ all if executable(t) ≡ nothing && !isempty(t.package))
+        isempty(missing_packages) ||
+            println("\nThe missing ones that Debian and Ubuntu have:\n    sudo apt install ", join(missing_packages, ' '))
+    end
     println("\nBy hand, inside any terminal:")
     println("    ", JULIA, " --startup-file=no --project=", environment, " ", CHILD, " <name> ", out)
     return nothing
@@ -617,6 +772,15 @@ end
 function main(arguments)
     install = "--install" ∈ arguments
     manual = "--manual" ∈ arguments
+    offscreen = "--offscreen" ∈ arguments
+    if install && Sys.islinux()
+        println("--install installs nothing on Linux; --list prints the apt command for what is missing.")
+        install = false
+    end
+    if offscreen && !Sys.islinux()
+        println("--offscreen is for Linux; the terminals open on the desktop.")
+        offscreen = false
+    end
     out = joinpath(homedir(), "agtd-terminals")
     only = String[]
     for (i, argument) ∈ enumerate(arguments)
@@ -634,7 +798,7 @@ function main(arguments)
     outcomes = Outcome[]
     for t ∈ chosen
         println("== ", t.name)
-        for outcome ∈ test_terminal(t, all, out, environment; install, manual)
+        for outcome ∈ test_terminal(t, all, out, environment; install, manual, offscreen)
             push!(outcomes, outcome)
             println("  ", outcome.status, isempty(outcome.fields) ? "" : ": protocol " * get(outcome.fields, "protocol", "?"),
                     outcome.screenshot ? ", screenshot taken" : "")

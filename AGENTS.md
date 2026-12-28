@@ -34,13 +34,16 @@ julia --project=. -e 'using Pkg; Pkg.test()'                 # the test suite
 julia --project=examples -e 'using Pkg; Pkg.instantiate()'   # once, for the example
 julia --project=examples examples/gallery.jl                 # the example
 julia test/terminals/terminals.jl --list                     # real terminals: what would run
+julia test/terminals/terminals.jl --offscreen                # real terminals, Linux: on a display of their own
 ```
 
 The part of the suite that runs the package in a terminal needs Linux with
 `script` ( util-linux ), and `tmux` for the pane backend; elsewhere it is
 skipped with a message, which is not a failure.  `test/terminals/terminals.jl`
 opens windows on the desktop and takes screenshots, and with `--install` it
-installs software: run it only when asked to.
+installs software: run it only when asked to.  On Linux `--offscreen` gives
+each terminal an X server that shows nothing ( Xvfb or Xvnc ) and a session
+bus of its own, which leaves the desktop alone; prefer it there.
 
 ## What has to stay true
 

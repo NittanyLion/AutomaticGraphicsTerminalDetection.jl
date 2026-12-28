@@ -8,6 +8,12 @@ sending back what happened.  Nothing has to be judged or fixed on the spot:
 what was detected, what the screen showed and what went wrong is the result,
 whichever way it comes out.
 
+The aim is a table for Windows like the one for macOS under "What has been
+run" in the README: every terminal with its version, the protocol it was
+given and how that was found, and a screenshot in which the picture was
+checked.  So the more of the terminals below are run, the better, the ones
+that fail included.
+
 ## What the test does to the machine
 
 - It downloads Julia packages into Julia's own folder ( `.julia` in your user
