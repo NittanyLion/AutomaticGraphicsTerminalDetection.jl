@@ -157,6 +157,22 @@ macos_terminals() = [
 programfiles(parts...) = [joinpath(get(ENV, v, "C:\\Program Files"), parts...) for v ∈ ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")]
 localprograms(parts...) = joinpath(get(ENV, "LOCALAPPDATA", ""), "Programs", parts...)
 
+# Contour's installer names its folder after the version, "Contour Terminal
+# Emulator 0.8" for one, so the folder is looked for rather than spelled out.
+function contour_executables(env = ENV)
+    found = String[]
+    for variable ∈ ("ProgramFiles", "ProgramFiles(x86)")
+        root = get(env, variable, "")
+        try
+            for folder ∈ readdir(root)
+                startswith(folder, "Contour Terminal Emulator") && push!(found, joinpath(root, folder, "bin", "contour.exe"))
+            end
+        catch
+        end
+    end
+    return found
+end
+
 function windows_terminals()
     cmd = "cmd.exe"
     return [
@@ -170,8 +186,11 @@ function windows_terminals()
                  package = "Alacritty.Alacritty", launch = (exe, s) -> `$exe -e $cmd /c $s`),
         Terminal(name = "rio", executables = ["rio.exe"; programfiles("Rio", "rio.exe")],
                  package = "raphamorim.rio", launch = (exe, s) -> `$exe -e $cmd /c $s`),
-        Terminal(name = "contour", executables = ["contour.exe"; programfiles("contour", "bin", "contour.exe")],
-                 package = "Contour.Contour", launch = (exe, s) -> `$exe $cmd /c $s`),
+        # the folder of version 0.8 is named as well: a folder that --install
+        # makes during the run is not there yet when the folders are listed
+        Terminal(name = "contour", executables = ["contour.exe"; contour_executables();
+                                                  programfiles("Contour Terminal Emulator 0.8", "bin", "contour.exe")],
+                 package = "contour-terminal.Contour", launch = (exe, s) -> `$exe $cmd /c $s`),
         Terminal(name = "mintty", executables = ["mintty.exe"; programfiles("Git", "usr", "bin", "mintty.exe")],
                  package = "Git.Git", launch = (exe, s) -> `$exe -e $cmd /c $s`,
                  note = "the terminal of Git for Windows"),

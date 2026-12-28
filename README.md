@@ -290,12 +290,30 @@ Windows Terminal, the classic console, WezTerm, Alacritty, Rio, Contour,
 mintty ( which comes with Git for Windows ), ConEmu and Tabby are started by
 the script; Hyper, Extraterm, Warp, Wave and the terminal of VS Code need
 `--manual`.
+Step-by-step instructions for someone who tests on Windows, with what
+to look for and what to send back, are in
+[`test/terminals/WINDOWS.md`](test/terminals/WINDOWS.md).
 
 ### What has been run
 
-On Linux ( Ubuntu 26.04 ) the package was tried in about 35 terminals, and in tmux,
-screen and zellij, with a headless harness that is not part of the package;
-the script itself was run there with kitty, Contour and tmux.
+#### Linux
+
+On Ubuntu 26.04 the package was tried in about 35 terminals, and in tmux,
+screen and zellij, with a headless harness that is not part of the package.
+What those runs turned up, by terminal:
+
+- tmux reports sixel whatever the terminal it is attached to can do, and takes
+  the kitty query for a new pane title.
+- screen garbles 24-bit colors, so it gets the fallback in 256 colors.
+- zellij passes the terminal's own answers on.
+- QTerminal, urxvt and zutty print part of the kitty query, which is erased.
+- Eterm draws neither graphics nor Unicode blocks.
+- Contour refuses compressed kitty data and reports sixel, so it gets `:sixel`.
+
+The other terminals of those runs were not recorded by name.  The script
+itself was run there with kitty, Contour and tmux.
+
+#### macOS
 
 On macOS 15.6 ( Apple silicon ) the script was run with `--install`, and every
 picture was checked in its screenshot:
@@ -333,8 +351,14 @@ typing, VS Code had the command typed in its terminal, and screen in
 Terminal.app was started by hand, since the script runs screen in kitty when
 kitty is there.  iTerm2 and Tabby open the windows or tabs of their last run
 again, and the screenshot may then be of one of those: quit iTerm2 first, and
-close Tabby's tabs.  The table for Windows was written from documentation and
-has not been run, and several of the package names in it are unconfirmed.
+close Tabby's tabs.
+
+#### Windows
+
+Nothing has been run on Windows.  The script's table for Windows was written
+from documentation.  Its winget ids are those of the winget package
+repository; the folders in which the installed programs are looked for are
+unconfirmed, Contour's excepted.
 
 ## Disclaimer
 
