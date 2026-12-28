@@ -265,8 +265,8 @@ julia test/terminals/terminals.jl --install
 
 Give the terminal that runs the script the Screen Recording permission
 ( System Settings, Privacy & Security ) first, or the screenshots show the
-desktop background only.  Terminal.app, iTerm2, kitty, Ghostty, WezTerm,
-Alacritty, Rio, Contour, Tabby, Rex, xterm ( with XQuartz ), tmux, screen and
+desktop background only.  Alacritty, Contour, Ghostty, iTerm2, kitty, Rex,
+Rio, Tabby, Terminal.app, WezTerm, xterm ( with XQuartz ), screen, tmux and
 zellij are started by the script; Hyper, Warp, Wave and the terminal of
 VS Code need `--manual`.  Homebrew is also found in `/opt/homebrew`,
 `/usr/local` and `~/homebrew` when it is not on the `PATH`.  Each screenshot
@@ -300,9 +300,9 @@ cd AutomaticGraphicsTerminalDetection.jl
 julia test\terminals\terminals.jl --install
 ```
 
-Windows Terminal, the classic console, WezTerm, Alacritty, Rio, Contour,
-mintty ( which comes with Git for Windows ), ConEmu and Tabby are started by
-the script; Hyper, Extraterm, Warp, Wave and the terminal of VS Code need
+Alacritty, the classic console, ConEmu, Contour, mintty ( which comes with
+Git for Windows ), Rio, Tabby, WezTerm and Windows Terminal are started by
+the script; Extraterm, Hyper, Warp, Wave and the terminal of VS Code need
 `--manual`.
 Step-by-step instructions for someone who tests on Windows, with what
 to look for and what to send back, are in
