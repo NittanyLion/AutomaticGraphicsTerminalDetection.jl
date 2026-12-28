@@ -4,11 +4,14 @@
 #     julia --project=examples examples/gallery.jl walk bell   # the ones named
 #     julia --project=examples examples/gallery.jl --list      # what there is
 #
-# The figures are ordinary Plots figures and the script has no terminal code in
+# The figures are ordinary Plots figures and the script has no graphics code in
 # it: loading AutomaticGraphicsTerminalDetection is what makes `display` draw
 # them in the terminal, with whichever graphics protocol the terminal speaks.
+# The last entry is a little video: its frames are ordinary figures too, shown
+# one after the other in the same place.
 # Where there is no terminal ( output redirected, a batch job ) the package
-# does nothing, and the gallery writes its figures to PNG files instead.
+# does nothing, and the gallery writes its figures to PNG files, and the video
+# to a GIF file, instead.
 
 import AutomaticGraphicsTerminalDetection as AGTD
 using Plots
@@ -54,7 +57,23 @@ function means(rng)
     return figure
 end
 
-const FIGURES = ["bell" => bell, "walk" => walk, "ripples" => ripples, "means" => means]
+"A wave packet crossing the picture, as a little video."
+function packet(_)
+    grid = range(-10, 10; length = 400)
+    centers = range(-7, 7; length = 48)
+    return (plot(grid, @.(exp(-(grid - center)^2 / 4) * cos(4 * (grid - center)));
+                 legend = false, linewidth = 2, color = :firebrick, xlims = extrema(grid),
+                 ylims = (-1.1, 1.1), size = (480, 320), title = "Wave packet")
+            for center ∈ centers)
+end
+
+# a function gives one figure, or the frames of a video
+const FIGURES = ["bell" => bell, "walk" => walk, "ripples" => ripples, "means" => means, "packet" => packet]
+
+isvideo(shown) = !(shown isa Plots.Plot)
+
+"Frames of a video in a second: no faster in the terminal, and so in the GIF file."
+const FRAME_RATE = 12
 
 description(f) = strip(string(Base.Docs.doc(f)))
 
@@ -86,6 +105,40 @@ function report(io::IO = stdout)
     println(io)
 end
 
+"""
+Show the frames of a video one after the other in the same place.  They are
+drawn from the top left corner of the terminal's alternate screen, which
+leaves what was on the screen as it was; the last frame is then shown once
+more, where the gallery had got to.
+"""
+function play(frames)
+    # a multiplexer pane shows each picture in the place of the one before
+    AGTD.protocol() ≡ :mux && return foreach(display, frames)
+    final = nothing
+    print("\e[?1049h\e[?25l")        # to the alternate screen, cursor hidden
+    try
+        for frame ∈ frames
+            started = time()
+            print("\e[H")             # the top left corner
+            display(frame)
+            final = frame
+            sleep(max(0, 1 / FRAME_RATE - (time() - started)))
+        end
+    finally
+        print("\e[?25h\e[?1049l")    # and back
+    end
+    final ≡ nothing || display(final)
+    return nothing
+end
+
+"Write the frames of a video to a GIF file."
+function record(frames, file)
+    animation = Animation()
+    foreach(frame -> Plots.frame(animation, frame), frames)
+    gif(animation, file; fps = FRAME_RATE, show_msg = false)
+    return file
+end
+
 function main(arguments = ARGS)
     if "--list" ∈ arguments || "--help" ∈ arguments
         list()
@@ -97,14 +150,14 @@ function main(arguments = ARGS)
     folder = drawing ? "" : mktempdir(; prefix = "gallery-", cleanup = false)
     rng = Xoshiro(2026)
     for (name, f) ∈ figures
-        figure = f(rng)
+        shown = f(rng)
         if drawing
             println(name, ": ", description(f))
-            display(figure)
+            isvideo(shown) ? play(shown) : display(shown)
             println()
         else
-            file = joinpath(folder, name * ".png")
-            savefig(figure, file)
+            file = joinpath(folder, name * (isvideo(shown) ? ".gif" : ".png"))
+            isvideo(shown) ? record(shown, file) : savefig(shown, file)
             println(name, ": ", description(f), " -> ", file)
         end
     end

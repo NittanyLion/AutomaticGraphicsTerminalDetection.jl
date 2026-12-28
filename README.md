@@ -122,8 +122,11 @@ Detection: protocol :kitty, terminal kitty, terminal queried
 ## Example
 
 `examples/gallery.jl` is a small application: a gallery of four Plots figures
-for the terminal.  It has no terminal code in it; loading this package is what
-makes `display` draw the figures in the terminal.
+for the terminal, and a little video.  It has no graphics code in it; loading
+this package is what makes `display` draw the figures in the terminal.  The
+video, `packet`, is a series of figures shown one after the other in the same
+place, on the terminal's alternate screen, twelve to the second; its last
+frame stays in the gallery.
 
 ```sh
 julia --project=examples -e 'using Pkg; Pkg.instantiate()'   # once
@@ -133,7 +136,8 @@ julia --project=examples examples/gallery.jl --list          # what there is
 ```
 
 It starts by saying what was detected, and in a headless session, where the
-package does nothing, it writes the figures to PNG files instead:
+package does nothing, it writes the figures to PNG files, and the video to a
+GIF file, instead:
 
 ```
 $ julia --project=examples examples/gallery.jl > log.txt; cat log.txt
