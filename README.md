@@ -52,4 +52,6 @@ The manual has the rest:
 
 ## Disclaimer
 
-The bulk of the code for this package was written by Claude.
+The bulk of the code for this package was written by Claude.  Testing for
+Linux and MacOS was done by Joris Pinkse.  Testing for Windows was done by
+Andy Tang.
