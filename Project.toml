@@ -1,6 +1,6 @@
 name = "AutomaticGraphicsTerminalDetection"
 uuid = "306e8b1d-c1d0-44f7-a8c0-4550d478cb59"
-version = "0.1.0"
+version = "0.1.1"
 authors = ["Joris Pinkse"]
 
 [deps]
