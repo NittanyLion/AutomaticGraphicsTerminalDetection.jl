@@ -14,7 +14,9 @@
 # written for each graphics protocol.
 # Where there is no terminal ( output redirected, a batch job ) the package
 # does nothing, and the gallery writes its figures to PNG files, and the videos
-# to GIF files, instead.
+# to GIF files, instead.  A GIF file plays in one place, so in its GIF file the
+# dog crosses a picture four times its length; that file is the picture at the
+# top of the README.
 
 import AutomaticGraphicsTerminalDetection as AGTD
 using Plots
@@ -192,6 +194,9 @@ A video that moves.  `frames` show something that runs in place, such as one
 stride, to be shown over and over, each time a step further to the right.
 `across(count)` gives that many frames of the same thing crossing a picture
 several times as wide, for where a frame cannot be put where it is wanted.
+`across(count; through = true)` starts it out of sight past the left edge and
+ends it a step short of out of sight past the right one, so that the frames
+can be shown over and over: that is what a GIF file does.
 """
 struct Runner
     frames::Vector{Plots.Plot}
@@ -212,9 +217,11 @@ function cockapoo(_)
     left = middle - half
     phase(i) = 2π * (i - 1) / STRIDE_FRAMES
     frames = [cockapoo_frame(phase(i), (width, height), (left, left + 2half)) for i ∈ 1:STRIDE_FRAMES]
-    # in the wide picture the dog is a step further to the right in every frame
-    function across(count)
-        edge(i) = left - (WIDE - 1) * 2half * (i - 1) / (count - 1)
+    # in the wide picture the dog is a step further to the right in every frame:
+    # from its left end to its right end, or from past the one to past the other
+    function across(count; through = false)
+        edge(i) = through ? left + 2half - (WIDE + 1) * 2half * (i - 1) / count :
+                            left - (WIDE - 1) * 2half * (i - 1) / (count - 1)
         pixels = (WIDE * width, height)
         return (cockapoo_frame(phase(i), pixels, (edge(i), edge(i) + WIDE * 2half)) for i ∈ 1:count)
     end
@@ -390,7 +397,11 @@ function record(frames, file; fps = FRAME_RATE)
     return file
 end
 
-record(runner::Runner, file) = record(runner.frames, file; fps = RUN_RATE)
+# a video that moves crosses the wide picture, at the pace at which it crosses the screen
+function record(runner::Runner, file)
+    count = round(Int, (WIDE + 1) / (WIDE - 1) * CROSSING * RUN_RATE)
+    return record(runner.across(count; through = true), file; fps = RUN_RATE)
+end
 
 function main(arguments = ARGS)
     if "--list" ∈ arguments || "--help" ∈ arguments

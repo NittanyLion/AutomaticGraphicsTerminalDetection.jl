@@ -1,5 +1,13 @@
 # AutomaticGraphicsTerminalDetection.jl
 
+<p align="center"><img src="cockapoo.gif" alt="A curly cockapoo gallops from left to right, the video that the example gallery draws in the terminal"></p>
+
+[![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://NittanyLion.github.io/AutomaticGraphicsTerminalDetection.jl/stable/)
+[![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://NittanyLion.github.io/AutomaticGraphicsTerminalDetection.jl/dev/)
+[![Build Status](https://github.com/NittanyLion/AutomaticGraphicsTerminalDetection.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/NittanyLion/AutomaticGraphicsTerminalDetection.jl/actions/workflows/CI.yml?query=branch%3Amain)
+[![Coverage](https://codecov.io/gh/NittanyLion/AutomaticGraphicsTerminalDetection.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/NittanyLion/AutomaticGraphicsTerminalDetection.jl)
+![](authored_by.svg)
+
 Load this package and plots and images show up in the terminal, whichever
 terminal it is.  It works out which graphics protocol the terminal speaks,
 loads the Julia package that draws with that protocol, and keeps that package's
@@ -101,7 +109,9 @@ warning.  The remaining settings are MuxDisplay's own, see its
 
 ## Functions
 
-Nothing is exported.
+Nothing is exported.  The docstrings are in the
+[reference](https://NittanyLion.github.io/AutomaticGraphicsTerminalDetection.jl/dev/reference/)
+of the manual.
 
 ```julia
 import AutomaticGraphicsTerminalDetection as AGTD
@@ -161,6 +171,10 @@ terminal graphics: :none ( terminal: kitty )
 bell: Histogram of standard normal draws under the density they were drawn from. -> /tmp/gallery-etrFUS/bell.png
 ...
 ```
+
+A GIF file plays in one place, so in the GIF file the dog crosses a picture
+four times its length, in from the left edge and out at the right one.  The
+picture at the top of this page is that file, `cockapoo.gif`.
 
 The example environment finds the package through a `[sources]` entry, which
 needs Julia 1.11 or later.

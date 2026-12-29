@@ -23,6 +23,9 @@ display stack.  Nothing is exported.
 | `test/faketerminal.jl`, `test/child.jl` | a pseudo-terminal that answers like a kitty, sixel, plain or silent terminal, and the session run inside it |
 | `test/terminals/`                       | a script that tries the package in the real terminal emulators of a machine; not part of `Pkg.test` |
 | `examples/`                             | the gallery, with an environment of its own                          |
+| `cockapoo.gif`, `authored_by.svg`       | pictures in the README; the first is what a headless `examples/gallery.jl cockapoo` writes |
+| `docs/`                                 | the manual: `make.jl` makes its first page from the README, `src/reference.md` shows the docstrings |
+| `.github/workflows/CI.yml`              | the tests on Linux, macOS and Windows with coverage, and the manual built and put on GitHub Pages |
 
 The files are included in the order probe, detect, displays, and each uses
 what the ones before it define.
@@ -33,6 +36,8 @@ what the ones before it define.
 julia --project=. -e 'using Pkg; Pkg.test()'                 # the test suite
 julia --project=examples -e 'using Pkg; Pkg.instantiate()'   # once, for the example
 julia --project=examples examples/gallery.jl                 # the example
+julia --project=docs -e 'using Pkg; Pkg.instantiate()'       # once, for the manual
+julia --project=docs docs/make.jl                            # the manual, in docs/build
 julia test/terminals/terminals.jl --list                     # real terminals: what would run
 julia test/terminals/terminals.jl --offscreen                # real terminals, Linux: on a display of their own
 ```
@@ -119,7 +124,12 @@ that were actually made.
 
 The same facts are stated in three places, which have to agree: the README,
 the module docstring, and the docstrings of `detect`, `activate!` and the
-functions they point to.  Every function has a docstring or a comment that
+functions they point to.  The manual adds no fourth: `docs/make.jl` copies the
+README to `docs/src/index.md`, which is not kept in the repository and is not
+to be edited, and `docs/src/reference.md` shows every docstring of the module.
+A docstring that the reference leaves out, a `@ref` to a name without a
+docstring, and a picture in the README that is not there each fail the build
+of the manual.  Every function has a docstring or a comment that
 says why it does what it does; the comments name the terminal that made a
 workaround necessary ( Contour, QTerminal, urxvt, zutty, tmux, screen ).
 
@@ -141,8 +151,8 @@ workaround necessary ( Contour, QTerminal, urxvt, zutty, tmux, screen ).
 ## Housekeeping
 
 - `Manifest.toml` is ignored by git; do not commit one.
-- The example environment finds the package through `[sources]`, which needs
-  Julia 1.11.
+- The example environment and the one of the manual find the package through
+  `[sources]`, which needs Julia 1.11.
 - Commit messages: a subject line in the imperative that says what changed,
   then a body that says why and what was run, and where.
 - The remote is `NittanyLion/AutomaticGraphicsTerminalDetection.jl` on GitHub.

@@ -1,0 +1,10 @@
+[deps]
+AutomaticGraphicsTerminalDetection = "306e8b1d-c1d0-44f7-a8c0-4550d478cb59"
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+
+[sources]
+AutomaticGraphicsTerminalDetection = {path = ".."}
+
+[compat]
+Documenter = "1"
+julia = "1.11"
