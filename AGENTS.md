@@ -1,8 +1,8 @@
 # AGENTS.md
 
 Notes for coding agents working on AutomaticGraphicsTerminalDetection.jl.  The
-README says what the package does for its users; this file says how the code
-is put together and what has to stay true when it is changed.
+README and the manual say what the package does for its users; this file says
+how the code is put together and what has to stay true when it is changed.
 
 ## What this is
 
@@ -24,7 +24,7 @@ display stack.  Nothing is exported.
 | `test/terminals/`                       | a script that tries the package in the real terminal emulators of a machine; not part of `Pkg.test` |
 | `examples/`                             | the gallery, with an environment of its own                          |
 | `cockapoo.gif`, `authored_by.svg`       | pictures in the README; the first is what a headless `examples/gallery.jl cockapoo` writes |
-| `docs/`                                 | the manual: `make.jl` makes its first page from the README, `src/reference.md` shows the docstrings |
+| `docs/`                                 | the manual: `make.jl` makes its first page from the README, the other pages are in `src/`, and `src/reference.md` shows the docstrings |
 | `.github/workflows/CI.yml`              | the tests on Linux, macOS and Windows with coverage, and the manual built and put on GitHub Pages |
 
 The files are included in the order probe, detect, displays, and each uses
@@ -95,7 +95,8 @@ bus of its own, which leaves the desktop alone; prefer it there.
 4. Its entry in the tables of `test/terminals/terminals.jl`, and its variables
    in `INHERITED` there, in `CLEANED` in `test/faketerminal.jl` and in the
    list that `test/terminals/child.jl` records.
-5. The README, when what a user sees changes.
+5. The manual, when what a user sees changes: `docs/src/detection.md` for the
+   most part.
 
 A new backend needs its package in `[deps]` and `[compat]` of `Project.toml`,
 a `PkgId` constant and an entry in `BACKENDS` in `src/displays.jl`, a symbol
@@ -117,20 +118,29 @@ tmux server of its own ( `TMUX_TMPDIR` in a temporary folder ), never the
 user's.
 
 A change in behavior comes with a test, and a change found by trying a real
-terminal is recorded in the README under "What has been run" only for runs
+terminal is recorded in `docs/src/runs.md`, "What has been run", only for runs
 that were actually made.
 
 ## Documentation
 
-The same facts are stated in three places, which have to agree: the README,
+The same facts are stated in three places, which have to agree: the manual,
 the module docstring, and the docstrings of `detect`, `activate!` and the
-functions they point to.  The manual adds no fourth: `docs/make.jl` copies the
-README to `docs/src/index.md`, which is not kept in the repository and is not
-to be edited, and `docs/src/reference.md` shows every docstring of the module.
-A docstring that the reference leaves out, a `@ref` to a name without a
-docstring, and a picture in the README that is not there each fail the build
-of the manual.  Every function has a docstring or a comment that
-says why it does what it does; the comments name the terminal that made a
+functions they point to.
+
+The README has the bare minimum: what the package does, the table of what
+gets loaded, and links to the pages of the manual.  Everything else that a
+user reads goes in a page of the manual in `docs/src/`, not in the README.
+The README is also the manual's first page: `docs/make.jl` copies it to
+`docs/src/index.md`, which is not kept in the repository and is not to be
+edited, and turns its links to the manual into links between pages.
+`docs/src/reference.md` shows every docstring of the module.  A page that is
+new goes in `pages` in `docs/make.jl` and in the list at the end of the
+README.  A docstring that the reference leaves out, a `@ref` to a name
+without a docstring, and a picture in the README that is not there each fail
+the build of the manual.
+
+Every function has a docstring or a comment that says why it does what it
+does; the comments name the terminal that made a
 workaround necessary ( Contour, QTerminal, urxvt, zutty, tmux, screen ).
 
 ## Style
@@ -139,7 +149,7 @@ workaround necessary ( Contour, QTerminal, urxvt, zutty, tmux, screen ).
   `===`.
 - American spelling.
 - In prose, parentheses are spaced `( like this )`, and a sentence is followed
-  by two spaces in the README and the docstrings.
+  by two spaces in the README, the manual and the docstrings.
 - Four spaces of indentation, no trailing whitespace, sections of a file set
   off by a `# ----` rule and a lowercase heading comment.
 - Constants in capitals, with a docstring or a comment; the package's own

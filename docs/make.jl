@@ -5,10 +5,11 @@ ENV["JULIA_GRAPHICS_TERMINAL"] = "none"
 import AutomaticGraphicsTerminalDetection
 delete!(ENV, "JULIA_GRAPHICS_TERMINAL")
 
-# The manual has two pages.  The first is the README: docs/src/index.md is a
-# copy of it that is made here and is not kept in the repository, so that what
-# the package does is written down once.  The second, docs/src/reference.md,
-# shows the docstrings.
+# The first page of the manual is the README: docs/src/index.md is a copy of
+# it that is made here and is not kept in the repository, so that what the
+# package does and what it loads is written down once.  The README ends with
+# links to the other pages, which are kept in docs/src; the last of them,
+# reference.md, shows the docstrings.
 
 const HERE = @__DIR__
 const SITE = "https://NittanyLion.github.io/AutomaticGraphicsTerminalDetection.jl"
@@ -26,10 +27,8 @@ function page(text::AbstractString)
     text = replace(text, PICTURE => s"![\2](\1)")
     # the badges link to the manual and say how the repository is doing, which is for GitHub
     text = replace(text, r"^(\[!\[|!\[\]\().*\n"m => "")
-    # a link to a file of the repository leads to GitHub, as the site has only the manual
-    text = replace(text, r"(?<!!)(\[[^\]]*\])\((?!https?://|#)([^)\s]+)\)" => SubstitutionString("\\1(https://$REPOSITORY/blob/main/\\2)"))
     # a link to a page of the manual stays within the version of the manual that is read
-    return replace(text, "]($SITE/dev/reference/)" => "](reference.md)")
+    return replace(text, Regex("\\]\\(\\Q$SITE\\E/dev/([a-z]+)/\\)") => s"](\1.md)")
 end
 
 const README = read(joinpath(HERE, "..", "README.md"), String)
@@ -47,7 +46,15 @@ makedocs(;
         edit_link = nothing,
         size_threshold = 1_000_000,
     ),
-    pages = ["Manual" => "index.md", "Reference" => "reference.md"],
+    pages = [
+        "Introduction" => "index.md",
+        "How the terminal is detected" => "detection.md",
+        "In use" => "use.md",
+        "Example" => "example.md",
+        "Tests" => "tests.md",
+        "What has been run" => "runs.md",
+        "Reference" => "reference.md",
+    ],
 )
 
 deploydocs(;

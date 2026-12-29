@@ -25,7 +25,7 @@
 # black and cyan quadrants with a white cross: sharp for kitty, iterm2 and
 # sixel, made of character cells for the fallback.
 #
-# The macOS table has been run ( see the README for what came of it ); the
+# The macOS table has been run ( see the manual for what came of it ); the
 # Windows table was written from documentation and has not been run.  A
 # terminal that fails to install or to start is reported in the summary and
 # the run goes on.  For a terminal that this
