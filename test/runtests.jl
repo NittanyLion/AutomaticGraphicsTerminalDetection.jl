@@ -103,6 +103,14 @@ Base.show(io::IO, ::MIME"image/png", ::Big) =
         @test id("TERM" => "xterm-256color", "TERM_PROGRAM" => "WarpTerminal") == "warp"
         @test id("TERM" => "xterm-256color", "TERM_PROGRAM" => "waveterm") == "wave"
         @test id("TERM" => "xterm", "XTERM_VERSION" => "XTerm(414)") == "xterm"
+        # as recorded in ConEmu 230724 and mintty 3.7.4 on Windows; neither VS Code
+        # nor ConEmu sets TERM there
+        @test id("ConEmuPID" => "1832", "ConEmuANSI" => "ON") == "conemu"
+        @test id("TERM" => "xterm", "TERM_PROGRAM" => "mintty") == "mintty"
+        @test id("TERM_PROGRAM" => "vscode") == "vscode"
+        # a terminal started from ConEmu inherits ConEmuPID, which counts late
+        @test id("TERM" => "xterm-256color", "TERM_PROGRAM" => "Tabby", "ConEmuPID" => "1832") == "tabby"
+        @test id("WT_SESSION" => "abc", "ConEmuPID" => "1832") == "windows-terminal"
         # a terminal started from an xterm inherits XTERM_VERSION, which counts last
         @test id("TERM" => "xterm-256color", "XTERM_VERSION" => "XTerm(414)", "KITTY_WINDOW_ID" => "1") == "kitty"
         @test id("TERM" => "xterm-kitty", "XTERM_VERSION" => "XTerm(414)") == "kitty"
@@ -143,6 +151,17 @@ Base.show(io::IO, ::MIME"image/png", ::Big) =
         @test choice("tabby", silent) ≡ :sixel
         @test choice("tabby", answer(sixel = true)) ≡ :sixel
         @test choice("apple-terminal", answer()) ≡ :fallback
+        # on Windows the terminal of VS Code 1.151.1 reports sixel and draws nothing
+        on(windows, terminal, a) = first(A.choose_protocol(terminal, a; windows))
+        @test on(true, "vscode", answer(sixel = true)) ≡ :fallback
+        @test on(false, "vscode", answer(sixel = true)) ≡ :sixel
+        @test on(true, "vscode", answer(kitty = true, sixel = true)) ≡ :kitty
+        @test on(true, "vscode", answer()) ≡ :fallback
+        @test on(true, "windows-terminal", answer(sixel = true)) ≡ :sixel
+        @test on(true, "tabby", answer(sixel = true)) ≡ :sixel
+        @test on(true, "", answer(sixel = true)) ≡ :sixel
+        @test occursin("enableImages", last(A.choose_protocol("vscode", answer(sixel = true); windows = true)))
+        @test choice("conemu", answer()) ≡ :fallback && choice("mintty", answer()) ≡ :fallback
         # the terminal's answer beats what the environment suggests
         @test choice("kitty", answer()) ≡ :fallback
         @test choice("foot", answer()) ≡ :fallback

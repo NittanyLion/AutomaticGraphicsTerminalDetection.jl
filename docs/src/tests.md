@@ -109,7 +109,7 @@ julia test\terminals\terminals.jl --install
 
 Alacritty, the classic console, ConEmu, Contour, mintty ( which comes with
 Git for Windows ), Rio, Tabby, WezTerm and Windows Terminal are started by
-the script; Extraterm, Hyper, Warp, Wave and the terminal of VS Code need
+the script; Hyper, Warp, Wave and the terminal of VS Code need
 `--manual`.
 Step-by-step instructions for someone who tests on Windows, with what
 to look for and what to send back, are in

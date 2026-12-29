@@ -24,7 +24,11 @@
    is combined with the terminal's name as far as the environment gives it
    away ( `TERM`, `TERM_PROGRAM`, `KITTY_WINDOW_ID` and the like ): iTerm2 and
    WezTerm get the iTerm2 protocol, which has no query of this kind, unless
-   WezTerm answers for kitty.  When the terminal cannot be asked ( standard
+   WezTerm answers for kitty.  On Windows the terminal of VS Code reports
+   sixel and draws none unless its setting `terminal.integrated.enableImages`
+   is on, which the answer does not reveal; there it gets the fallback, and
+   `JULIA_GRAPHICS_TERMINAL=sixel` is for those who turned the setting on.
+   When the terminal cannot be asked ( standard
    input is not a terminal ) or does not answer within a second, the name
    alone decides.
    Variables other than `TERM` are inherited by a terminal started from

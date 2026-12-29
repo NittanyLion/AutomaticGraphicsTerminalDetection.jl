@@ -155,6 +155,7 @@ function terminal_identity(env = ENV; inherited::Bool = true)
     program == "waveterm" && return "wave"
     program == "iTerm.app" && return "iterm2"
     program == "vscode" && return "vscode"
+    program == "mintty" && return "mintty"
     program == "Apple_Terminal" && return "apple-terminal"
     set("KITTY_WINDOW_ID") && return "kitty"
     set("GHOSTTY_RESOURCES_DIR") && return "ghostty"
@@ -163,6 +164,7 @@ function terminal_identity(env = ENV; inherited::Bool = true)
     lowercase(get(env, "TERMINAL_EMULATOR", "")) == "contour" && return "contour"
     set("KONSOLE_VERSION") && return "konsole"
     set("WT_SESSION") && return "windows-terminal"
+    set("ConEmuPID") && return "conemu"
     set("XTERM_VERSION") && return "xterm"
     return ""
 end
@@ -173,6 +175,12 @@ const ITERM2_TERMINALS = ("iterm2", "wezterm")
 const SIXEL_TERMINALS = ("foot", "mlterm", "contour", "tabby")
 # terminals that draw neither graphics nor the Unicode blocks of the fallback
 const PICTURELESS_TERMINALS = ("eterm",)
+# terminals whose sixel claim is not believed on Windows.  There the terminal
+# of VS Code answers the device attributes query with attribute 4 and then
+# draws nothing ( VS Code 1.151.1 ): it shows pictures only when its setting
+# `terminal.integrated.enableImages` is on, which is not the default and which
+# the answer does not reveal.  On Linux and macOS it reports no graphics.
+const WINDOWS_SIXEL_DOUBTED = ("vscode",)
 
 """
     tmux_program(env = ENV) -> String
@@ -217,7 +225,7 @@ function tmux_outer_sixel(env = ENV)
 end
 
 """
-    choose_protocol(terminal, probe::ProbeResult; outersixel = nothing) -> (protocol, reason)
+    choose_protocol(terminal, probe::ProbeResult; outersixel = nothing, windows = Sys.iswindows()) -> (protocol, reason)
 
 Pick the protocol for a terminal identified as `terminal` ( see
 [`terminal_identity`](@ref) ) that answered `probe` to an active query.  The
@@ -225,9 +233,12 @@ terminal's own answer decides; the identity is used where the answer says
 nothing ( the iTerm2 protocol has no query that every terminal understands )
 and when there was no answer at all.  `outersixel` is what tmux says about the
 terminal it is attached to ( see [`tmux_outer_sixel`](@ref) ); `false` rules
-sixel out inside tmux.
+sixel out inside tmux.  `windows` says whether this is Windows, where the
+terminal of VS Code reports sixel and draws none unless its setting
+`terminal.integrated.enableImages` is on; it gets `:fallback` there.
 """
-function choose_protocol(terminal::AbstractString, probe::ProbeResult; outersixel::Union{Nothing,Bool} = nothing)
+function choose_protocol(terminal::AbstractString, probe::ProbeResult;
+                         outersixel::Union{Nothing,Bool} = nothing, windows::Bool = Sys.iswindows())
     terminal ∈ PICTURELESS_TERMINALS &&
         return :none, "$terminal draws neither graphics nor the Unicode blocks of the fallback"
     if terminal ∈ ("tmux", "screen")
@@ -247,6 +258,9 @@ function choose_protocol(terminal::AbstractString, probe::ProbeResult; outersixe
         return :fallback, "the terminal did not say what it can draw and is not one known to draw graphics"
     end
     terminal ∈ ITERM2_TERMINALS && return :iterm2, "$terminal implements the iTerm2 inline images protocol"
+    probe.sixel && windows && terminal ∈ WINDOWS_SIXEL_DOUBTED &&
+        return :fallback, "$terminal reports sixel on Windows but draws it only when its setting " *
+                          "terminal.integrated.enableImages is on; with that setting, set $OVERRIDE_VARIABLE to sixel"
     probe.sixel && return :sixel, "the terminal reports sixel support"
     return :fallback, "the terminal reports no graphics protocol"
 end
@@ -326,9 +340,11 @@ loading anything or touching the display stack.
    that was asked and did not answer is identified by `TERM` alone, since the
    terminal whose variables it may have inherited would have answered.
    A terminal with no graphics protocol, which is not a graphics terminal,
-   gives `:fallback`; [`activate!`](@ref) warns about that.
+   gives `:fallback`; [`activate!`](@ref) warns about that.  So does the
+   terminal of VS Code on Windows, whose sixel claim is not believed
+   ( see [`choose_protocol`](@ref) ).
 
-Asking the terminal is on by default on every system; on Windows it is untested.
+Asking the terminal is on by default on every system.
 """
 function detect(; env = ENV, input::IO = stdin, output::IO = stdout,
                   query::Bool = true, timeout::Real = 1.0)

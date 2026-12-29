@@ -108,7 +108,7 @@ In the PowerShell window the script prints one line per terminal:
 julia test\terminals\terminals.jl --install
 ```
 
-This installs every terminal of the list that is missing, thirteen at most,
+This installs every terminal of the list that is missing, twelve at most,
 those of step 4 included, and tests them as in step 2.  To install and test a
 few only, name them, with the names that step 1 printed and with the quotes:
 
@@ -129,11 +129,11 @@ A run with `--only` keeps the earlier results of the other terminals.
 
 ## Step 4: the terminals that need typing
 
-Hyper, Extraterm, Warp, Wave and the terminal of VS Code cannot be told to run
+Hyper, Warp, Wave and the terminal of VS Code cannot be told to run
 a command when they start.
 
 ```
-julia test\terminals\terminals.jl --install --manual --only "hyper,extraterm,warp,wave,vscode"
+julia test\terminals\terminals.jl --install --manual --only "hyper,warp,wave,vscode"
 ```
 
 Each one opens empty, and the PowerShell window prints a command, the path of
@@ -193,7 +193,7 @@ wrong.
 
    ```
    cmd /c ver > $HOME\agtd-terminals\versions.txt
-   foreach ($id in "Microsoft.WindowsTerminal", "wez.wezterm", "Alacritty.Alacritty", "raphamorim.rio", "contour-terminal.Contour", "Git.Git", "Maximus5.ConEmu", "Eugeny.Tabby", "Vercel.Hyper", "sedwards2009.extraterm", "Warp.Warp", "CommandLine.Wave", "Microsoft.VisualStudioCode") { winget list -e --id $id >> $HOME\agtd-terminals\versions.txt }
+   foreach ($id in "Microsoft.WindowsTerminal", "wez.wezterm", "Alacritty.Alacritty", "raphamorim.rio", "contour-terminal.Contour", "Git.Git", "Maximus5.ConEmu", "Eugeny.Tabby", "Vercel.Hyper", "Warp.Warp", "CommandLine.Wave", "Microsoft.VisualStudioCode") { winget list -e --id $id >> $HOME\agtd-terminals\versions.txt }
    ```
 3. Copy the text of the PowerShell window, steps 1 to 4, into a file
    `console.txt` in `agtd-terminals`.

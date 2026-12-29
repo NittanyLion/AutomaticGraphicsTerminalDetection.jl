@@ -107,7 +107,56 @@ close Tabby's tabs.
 
 ## Windows
 
-Nothing has been run on Windows.  The script's table for Windows was written
-from documentation.  Its winget ids are those of the winget package
-repository; the folders in which the installed programs are looked for are
-unconfirmed, Contour's excepted.
+On Windows 11 ( build 26100.8037 ) with Julia 1.13.6 the script was run with
+`--install` on version 0.1.1 of the package, and every picture was judged from
+its screenshot:
+
+| terminal                  | protocol    | how                                            |
+|:--------------------------|:------------|:-----------------------------------------------|
+| Rio 0.5.32                | `:kitty`    | answers the kitty query, reports sixel as well |
+| WezTerm 20240203          | `:iterm2`   | named by `TERM_PROGRAM`; no answer to the kitty query |
+| Contour 0.8.0             | `:sixel`    | refuses compressed kitty data, reports sixel   |
+| Tabby 1.0.238             | `:sixel`    | reports sixel                                  |
+| VS Code 1.151.1           | `:sixel`    | reports sixel, and draws nothing               |
+| Windows Terminal 1.23     | `:sixel`    | reports sixel                                  |
+| Alacritty 0.17.0          | `:fallback` | reports no graphics                            |
+| classic console ( conhost ) | `:fallback` | reports no graphics                          |
+| ConEmu 230724             | `:fallback` | reports no graphics; the blocks come out striped |
+| Hyper 3.4.1               | `:fallback` | reports no graphics                            |
+| mintty 3.7.4              | `:fallback` | reports no graphics                            |
+| Warp 0.2026.12.16         | `:fallback` | reports no graphics                            |
+| Wave 0.14.5               | `:fallback` | reports no graphics                            |
+
+The whole gallery and a plot at the REPL, with editing of the line and Ctrl+C,
+were tried in Rio, WezTerm and Windows Terminal, and worked in all three.
+
+What these runs turned up, by terminal:
+
+- VS Code reports sixel and draws nothing; with extensions off and a fresh
+  profile, its setting `terminal.integrated.enableImages` was at its default.
+  Since then its sixel claim is not believed on Windows, and it gets
+  `:fallback`; that change has not been run there.
+- ConEmu draws the Unicode blocks of the fallback striped and in the wrong
+  colors.  `COLORTERM` is not set in it, so they were drawn in 256 colors.
+- WezTerm and Warp, which answer the kitty query on macOS, do not on Windows.
+- Rio stopped in the Vulkan driver of the machine's Intel graphics before
+  Julia ran; it was run with `WGPU_BACKEND=dx12` and
+  `VK_LOADER_DRIVERS_DISABLE=*`, and with a configuration file from
+  `--write-config`, which keeps its welcome screen away.
+- Extraterm 0.82.0 opened no shell, so Julia never ran in it; it is no longer
+  in the script's table.
+
+Not all of these were started by the script as it stood.  It did not find
+Windows Terminal, which was started through its `wt.exe` alias by hand; the
+classic console did not come up in time and was started by hand in a window
+of its own; mintty needed `MSYS2_ARG_CONV_EXCL=/c`; and Wave opened only
+without the `ELECTRON_RUN_AS_NODE` that the editor's terminal had handed
+down.  The script has since been changed for the alias, for mintty and for
+the inherited variables; those changes have not been run on Windows.
+
+A second run, in a VirtualBox machine with Windows 11 ( build 22631.2861 ) and
+Julia 1.13.5, gave the same protocols for ConEmu, Contour, Hyper, mintty 3.8.3,
+Rio, Tabby, VS Code, Warp, Wave and the classic console, with VS Code again
+drawing nothing.  Windows Terminal 1.12, which reports no graphics, got
+`:fallback` and drew the blocks.  Alacritty and WezTerm did not start there:
+the machine's OpenGL was too old for them.

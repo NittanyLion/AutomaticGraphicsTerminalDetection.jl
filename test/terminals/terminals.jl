@@ -178,10 +178,15 @@ function contour_executables(env = ENV)
     return found
 end
 
+# Windows Terminal is started through an app execution alias, a reparse point
+# in a folder of the user's that `Sys.which` does not take for a file
+# ( Julia 1.13.6, Windows build 26100 ), so the alias is named in full.
+windowsapps(name) = joinpath(get(ENV, "LOCALAPPDATA", ""), "Microsoft", "WindowsApps", name)
+
 function windows_terminals()
     cmd = "cmd.exe"
     return [
-        Terminal(name = "windows-terminal", executables = ["wt.exe"], package = "Microsoft.WindowsTerminal",
+        Terminal(name = "windows-terminal", executables = ["wt.exe", windowsapps("wt.exe")], package = "Microsoft.WindowsTerminal",
                  launch = (exe, s) -> `$exe -w -1 new-tab $cmd /c $s`),
         Terminal(name = "conhost", executables = ["conhost.exe"],
                  launch = (exe, s) -> `$exe $cmd /c $s`, note = "the classic console window"),
@@ -206,8 +211,6 @@ function windows_terminals()
                  note = "Tabby asks whether to run the script: click Run"),
         Terminal(name = "hyper", executables = [localprograms("Hyper", "Hyper.exe")], package = "Vercel.Hyper",
                  manual = true, launch = (exe, s) -> `$exe`),
-        Terminal(name = "extraterm", executables = [localprograms("extratermqt", "extratermqt.exe")],
-                 package = "sedwards2009.extraterm", manual = true, launch = (exe, s) -> `$exe`),
         Terminal(name = "warp", executables = [localprograms("Warp", "warp.exe")], package = "Warp.Warp",
                  manual = true, launch = (exe, s) -> `$exe`, note = "Warp may ask to sign in"),
         Terminal(name = "wave", executables = [localprograms("waveterm", "Wave.exe")], package = "CommandLine.Wave",
@@ -298,11 +301,23 @@ function program(name::AbstractString)
     return nothing
 end
 
+# Whether a file is there.  An app execution alias of Windows is listed in its
+# folder without `ispath` being sure to find it, so the folder is read as well.
+function present(path::AbstractString)
+    ispath(path) && return true
+    Sys.iswindows() && isabspath(path) || return false
+    try
+        return basename(path) ∈ readdir(dirname(path))
+    catch
+        return false
+    end
+end
+
 "The first of the terminal's executables that exists, or `nothing`."
 function executable(t::Terminal)
     for candidate ∈ t.executables
         isempty(candidate) && continue
-        ispath(candidate) && return candidate
+        present(candidate) && return candidate
         found = program(candidate)
         found ≢ nothing && return found
     end
@@ -422,7 +437,20 @@ function clean_environment()
     for name ∈ INHERITED
         delete!(environment, name)
     end
-    Sys.iswindows() || (environment["TERM"] = "dumb")
+    # what an editor's terminal hands down: with ELECTRON_RUN_AS_NODE the
+    # terminals built on Electron start as Node and open no window ( Wave )
+    for name ∈ ("ELECTRON_RUN_AS_NODE", "ELECTRON_NO_ATTACH_CONSOLE")
+        delete!(environment, name)
+    end
+    if Sys.iswindows()
+        # no terminal of Windows needs TERM from here, and `dumb`, which an
+        # editor may set, would make the session headless
+        delete!(environment, "TERM")
+        # mintty is an MSYS program and would turn the /c of cmd.exe into C:/
+        environment["MSYS2_ARG_CONV_EXCL"] = "/c"
+    else
+        environment["TERM"] = "dumb"
+    end
     return environment
 end
 

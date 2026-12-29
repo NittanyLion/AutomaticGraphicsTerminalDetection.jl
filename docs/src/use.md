@@ -47,9 +47,14 @@ Unicode blocks are a rough picture.
 
 ## Limitations
 
-- Asking the terminal is untested on Windows.  Should it misbehave there,
-  `JULIA_GRAPHICS_TERMINAL` set to a protocol skips the question, and
-  `AGTD.activate!( query = false )` goes by the terminal's name alone.
+- Should asking the terminal misbehave, `JULIA_GRAPHICS_TERMINAL` set to a
+  protocol skips the question, and `AGTD.activate!( query = false )` goes by
+  the terminal's name alone.
+- On Windows the terminal of VS Code gets the fallback, since it reports sixel
+  whether or not it draws it.  With its setting
+  `terminal.integrated.enableImages` on, set `JULIA_GRAPHICS_TERMINAL=sixel`.
+- In ConEmu the Unicode blocks of the fallback come out striped and in the
+  wrong colors ( ConEmu 230724 ).
 - Keys typed during the fraction of a second that the terminal is being asked
   are lost.
 - The fallback draws every picture that can be shown as a PNG in the terminal,
