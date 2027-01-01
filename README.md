@@ -15,6 +15,9 @@ display on top of Julia's display stack.  A terminal that cannot draw graphics
 gets a Unicode block rendering instead, and where there is no terminal at all
 the package does nothing.
 
+Whatever can show itself as a PNG is drawn, whichever package made it: a
+figure of Plots, say, or a drawing of Luxor.
+
 ```julia
 using AutomaticGraphicsTerminalDetection
 ```
@@ -41,8 +44,8 @@ The manual has the rest:
 
 - [How the terminal is detected](https://NittanyLion.github.io/AutomaticGraphicsTerminalDetection.jl/dev/detection/), how to overrule that,
   and a pane for graphics inside tmux
-- [In use](https://NittanyLion.github.io/AutomaticGraphicsTerminalDetection.jl/dev/use/): the functions, how the display stays on top, the
-  window that GR is told not to open, and the limitations
+- [In use](https://NittanyLion.github.io/AutomaticGraphicsTerminalDetection.jl/dev/use/): the functions, what is drawn, how the display stays
+  on top, the window that GR is told not to open, and the limitations
 - [Example](https://NittanyLion.github.io/AutomaticGraphicsTerminalDetection.jl/dev/example/): a gallery of figures and videos for the terminal
 - [Tests](https://NittanyLion.github.io/AutomaticGraphicsTerminalDetection.jl/dev/tests/), and trying the package in the terminal emulators
   of a machine

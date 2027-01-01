@@ -4,8 +4,9 @@
 Loading this package works out which graphics protocol the terminal speaks
 ( kitty, iTerm2 inline images or sixel ), loads the Julia package that draws
 with that protocol, and puts its display on top of the display stack, so that
-plots and images show up in the terminal.  A terminal without a graphics
-protocol gets a Unicode block rendering as a fallback, and a pane of a terminal
+plots and images show up in the terminal.  Whatever can show itself as a PNG
+is drawn, whichever package made it.  A terminal without a graphics protocol
+gets a Unicode block rendering as a fallback, and a pane of a terminal
 multiplexer can be set aside for graphics.  Without a terminal ( output
 redirected, a batch job, a notebook kernel, precompilation ) loading the
 package does nothing.

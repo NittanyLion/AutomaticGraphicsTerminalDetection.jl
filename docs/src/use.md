@@ -21,6 +21,31 @@ Detection: protocol :kitty, terminal kitty, terminal queried
   the terminal answered the kitty graphics query
 ```
 
+## What is drawn
+
+Whatever can show itself as a PNG, that is, every value with a `show` method
+for `image/png`: the display that this package keeps on top asks the value for
+its PNG and draws that.  Which package made the value does not matter, so a
+drawing of [Luxor](https://github.com/JuliaGraphics/Luxor.jl) ( made with
+`@png` or `@draw`, say ) is drawn just as a figure of Plots is.  A value that
+is no picture is left to the displays further down the stack, so text is
+printed as it was before.
+
+PNG is what every protocol takes.  Some of the drawing packages take other
+formats as well:
+
+| protocol    | what the value can show itself as |
+|:------------|:----------------------------------|
+| `:mux`      | PNG, JPEG                         |
+| `:kitty`    | PNG, SVG                          |
+| `:iterm2`   | PNG                               |
+| `:sixel`    | PNG, TIFF, JPEG                   |
+| `:fallback` | PNG                               |
+
+A value that shows itself as SVG only, such as a Luxor drawing made with
+`@drawsvg`, is therefore drawn with `:kitty` and printed as a line of text
+with the others.
+
 ## Staying on top
 
 Julia shows a value with the topmost display that can show it.  Two things
